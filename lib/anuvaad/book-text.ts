@@ -78,13 +78,13 @@ type Mark = { from: number; to: number; style: "open" | "close" };
 /**
  * Gatha numbers a line prints: "॥४२॥", "।।૨૭||", "II૨૭॥", "|| ४.४२ ||" close a
  * verse; "(૪૨)" or "(૪૧-૪૨)" closes its Gujarati; "(૧) ગાથાર્થ" at the start
- * opens it. Page and chapter numbers ("ગાથા-૩૮-૩૯" running heads,
+ * opens it; "॥૮૭૮થી ૮૮૨॥" closes a group of gathas. Page and chapter numbers ("ગાથા-૩૮-૩૯" running heads,
  * "(૪૦મી ગાથામાં)") are not marks.
  */
 export function gathaMarks(line: string): Mark[] {
   const text = ascii(line);
   const out: Mark[] = [];
-  const close = /(?:॥|।।|\|\||II|ll)\s*(?:\d+\s*[./]\s*)?(\d{1,4})(?:\s*-\s*(\d{1,4}))?\s*(?:॥|।।|\|\||II|ll|।)/g;
+  const close = /(?:॥|।।|\|\||II|ll)\s*(?:\d+\s*[./]\s*)?(\d{1,4})(?:\s*(?:-|થી|से)\s*(\d{1,4}))?\s*(?:॥|।।|\|\||II|ll|।)/g;
   let m: RegExpExecArray | null;
   while ((m = close.exec(text))) out.push({ from: Number(m[1]), to: Number(m[2] ?? m[1]), style: "close" });
   const paren = /\(\s*(\d{1,4})(?:\s*-\s*(\d{1,4}))?\s*\)/g;
@@ -227,6 +227,32 @@ function byGatha(lines: Line[], [first, last]: [number, number], near: number): 
   return [start, end];
 }
 
+/**
+ * The box's gatha range as the book numbers it, when the book's count runs a
+ * step or two apart: the shift at which the last gatha's closing mark ends a
+ * Sanskrit verse that quotes the passage's words, near the place found.
+ */
+function shiftedRange(lines: Line[], [first, last]: [number, number], words: string[], near: number): [number, number] | null {
+  if (words.length < 3) return null;
+  const want = new Set(words);
+  const hits = (text: string) => {
+    let n = 0;
+    for (const w of new Set(foldSanskrit(text).match(WORD_TOKEN_PATTERN) ?? [])) if (want.has(w)) n += 1;
+    return n;
+  };
+  for (const off of [1, -1, 2, -2]) {
+    const n = last + off;
+    const ok = lines.some((l, i) => {
+      if (!l.dev || l.page < near - 4 || l.page > near + 4 || !l.marks.some((k) => k.style === "close" && covers(k, n))) return false;
+      // the verse: this line and the two Sanskrit lines before it
+      const verse = [lines[i - 2], lines[i - 1], l].filter((x) => x && x.dev).map((x) => x.text).join(" ");
+      return hits(verse) >= 3;
+    });
+    if (ok) return [first + off, last + off];
+  }
+  return null;
+}
+
 /** [start, end] by the passage's words quoted in the lines (Devanagari, or their first letters in Gujarati). */
 function byWords(lines: Line[], words: string[], near: number): [number, number] | null {
   if (!words.length) return null;
@@ -335,6 +361,13 @@ export function bookGujaratiText(pages: LocatedPage[], place: number, granth: st
   const mainOf = ([start, end]: [number, number]) => lines.slice(start, end + 1).filter((l, i) => l.gu && !l.head && !skip.has(start + i));
   const enough = (span: [number, number] | null) => span !== null && mainOf(span).reduce((n, l) => n + l.text.length, 0) >= 60;
   let span = range ? byGatha(lines, range, place) : null;
+  // Maharaj Saheb, 1 Dec 2026 (11.16.1 Sr 21): the box's Upadeshpad gathas 881-882 are ૮૮૨-૮૮૩ in our
+  // book, so the numbers missed and only a stray paragraph came. A book numbering a step or two apart
+  // is taken when its verse with that number prints the box passage's own words.
+  if (range && !enough(span)) {
+    const shift = shiftedRange(lines, range, words, place);
+    if (shift) span = byGatha(lines, shift, place);
+  }
   let by: BookText["by"] = "gatha";
   if (!enough(span)) {
     span = byWords(lines, words, place);

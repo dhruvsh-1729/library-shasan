@@ -360,3 +360,10 @@ test("markup: '| ' frames a line, '> ' makes it bold", () => {
   assert.deepEqual(blocks.map((b) => b.kind), ["boxed", "main", "para"]);
   assert.equal(toMarkup(blocks), "| तमेवं आवस्सए त्ति\n> ગાથાર્થ\nબીજું");
 });
+
+test("a group of gathas closed with થી is one mark (Upadeshpad ॥૮૭૮થી ૮૮૨॥)", () => {
+  const [mark] = gathaMarks("આ વચનો દ્વારા કરી શકે છે. ॥૮૭૮થી ૮૮૨॥");
+  assert.equal(mark?.from, 878);
+  assert.equal(mark?.to, 882);
+  assert.equal(mark?.style, "close");
+});
