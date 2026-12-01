@@ -101,6 +101,17 @@ function lookupFor(row: Pick<BoxRow, "shastraPath" | "granth">, all: Array<Pick<
   }
   return { passage: row.shastraPath, granth: row.granth };
 }
+/**
+ * Maharaj Saheb, 1 Dec 2026: the granth name and the vishay the system writes over a new anuvaad
+ * ("# granth", "વિષય: 11.10.4 - …") are left out of the PDF — the Sr. no. and the "(નવો અનુવાદ: …)"
+ * line already say what it is.
+ */
+function withoutHeads(markup = "") {
+  return markup
+    .split("\n")
+    .filter((line) => !/^#\s+/.test(line) && !/^\**\s*વિષય\s*\**\s*[:：]/.test(line))
+    .join("\n");
+}
 // Diksha, 25 Nov 2026: "158 passages, 70 ready in 20-30 min" — three passages at a time (was two)
 const PARALLEL_ROWS = 3;
 
@@ -543,10 +554,10 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
           sections: done.map((r) => ({
             // Maharaj Saheb, 1 Dec 2026: the first line is only the Sr. no. (no vishay, no granth)
             caption: r.sr ? `Sr. ${r.sr}` : "",
-            markup: r.markup,
+            markup: withoutHeads(r.markup),
             // side by side: the book's Gujarati on the left, the AI's on the right
             // each column's own first line says where it is from: "(લાઇબ્રેરી: …)" / "(નવો અનુવાદ: …)"
-            ...(sourceOf(r) === "both" && r.aiMarkup ? { aside: r.aiMarkup } : {}),
+            ...(sourceOf(r) === "both" && r.aiMarkup ? { aside: withoutHeads(r.aiMarkup) } : {}),
           })),
         }),
       });
