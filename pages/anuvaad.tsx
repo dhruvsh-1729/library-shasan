@@ -398,7 +398,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
         // "only the granth's anuvaad": no AI; the page says the book has none, with the box text for reference
         const where = place ? `અમારી લાઇબ્રેરીમાં: ${place.granthName}, પાનું ${place.printedPage ?? place.page} — ત્યાં ગ્રંથનો ગુજરાતી અનુવાદ નથી.` : "આ પાઠ અમારી લાઇબ્રેરીના ગ્રંથોમાં મળ્યો નથી.";
         const text = row.shastraPath.replace(/\s+/g, " ").trim();
-        updateRow(row.key, { status: "done", markup: `(શ્રીરંગ લાઇબ્રેરીમાં આ પાઠનો ગુજરાતી અનુવાદ મળ્યો નથી. ${where})\n| ${text}`, literal: "", aiMarkup: undefined, aiError: undefined });
+        updateRow(row.key, { status: "done", markup: `(લાઇબ્રેરીમાં આ પાઠનો ગુજરાતી અનુવાદ મળ્યો નથી. ${where})\n| ${text}`, literal: "", aiMarkup: undefined, aiError: undefined });
         return true;
       }
       if ((source === "book" || source === "both") && place && book) {
@@ -460,7 +460,8 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error || "The anuvaad could not be prepared.");
-    const head = `(બોક્સના પાઠનો નવો અનુવાદ${row.granth ? `: ${row.granth}` : ""})`;
+    // Maharaj Saheb, 1 Dec 2026: "બોક્સના પાઠનો" struck out — only "નવો અનુવાદ"
+    const head = `(નવો અનુવાદ${row.granth ? `: ${row.granth}` : ""})`;
     return { markup: `${head}\n${String(json.markup ?? "")}`, literal: String(json.literal ?? "") };
   }
 
@@ -540,10 +541,12 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sections: done.map((r) => ({
-            caption: [r.sr ? `Sr. ${r.sr}` : "", r.vishay, r.granth].filter(Boolean).join(" · "),
+            // Maharaj Saheb, 1 Dec 2026: the first line is only the Sr. no. (no vishay, no granth)
+            caption: r.sr ? `Sr. ${r.sr}` : "",
             markup: r.markup,
             // side by side: the book's Gujarati on the left, the AI's on the right
-            ...(sourceOf(r) === "both" && r.aiMarkup ? { aside: r.aiMarkup, labels: ["શ્રીરંગ લાઇબ્રેરી (ગ્રંથનો અનુવાદ)", "નવો અનુવાદ"] } : {}),
+            // each column's own first line says where it is from: "(લાઇબ્રેરી: …)" / "(નવો અનુવાદ: …)"
+            ...(sourceOf(r) === "both" && r.aiMarkup ? { aside: r.aiMarkup } : {}),
           })),
         }),
       });
@@ -895,7 +898,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
                 {sourceOf(row) === "both" && row.markup !== undefined && (row.status === "done" || row.status === "running") ? (
                   <div className="anSide">
                     <section>
-                      <h3 className="anSideHead">શ્રીરંગ લાઇબ્રેરી <small>(Shrirang Library — the book&apos;s printed Gujarati)</small></h3>
+                      <h3 className="anSideHead">લાઇબ્રેરી <small>(Shrirang Library — the book&apos;s printed Gujarati)</small></h3>
                       <AnuvaadView markup={row.markup} onChange={(markup) => updateRow(row.key, { markup })} />
                     </section>
                     <section>

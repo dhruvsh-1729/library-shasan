@@ -307,7 +307,7 @@ export function AnuvaadPages({ onBack }: { onBack: () => void }) {
             const ai = i.status === "done" && i.markup ? i.markup : "";
             const caption = `પાનું ${gujaratiNumber(i.n)} · ${sourceName}`;
             // the book's own Gujarati on the left, the AI's on the right
-            if (i.book && ai) return { caption, markup: i.book, aside: ai, labels: ["શ્રીરંગ લાઇબ્રેરી (ગ્રંથનો અનુવાદ)", "નવો અનુવાદ"] };
+            if (i.book && ai) return { caption, markup: i.book, aside: ai };
             return { caption, markup: i.book || ai };
           }),
         }),
@@ -622,7 +622,7 @@ export function AnuvaadPages({ onBack }: { onBack: () => void }) {
               {item.book && (item.status === "done" || item.status === "translating" || item.status === "error") ? (
                 <div className="anSide">
                   <section>
-                    <h3 className="anSideHead">શ્રીરંગ લાઇબ્રેરી <small>(Shrirang Library — the book&apos;s printed Gujarati)</small></h3>
+                    <h3 className="anSideHead">લાઇબ્રેરી <small>(Shrirang Library — the book&apos;s printed Gujarati)</small></h3>
                     <AnuvaadView markup={item.book} onChange={(book) => updateItem(item.key, { book })} />
                   </section>
                   <section>
