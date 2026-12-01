@@ -81,7 +81,9 @@ type Source = "both" | "book" | "page" | "box";
  * translation"; Dhruv: "one option showing the book's translation and AI side
  * by side"): where the book has its own Gujarati, both, the book's first.
  */
-const defaultSource = (row: Row): Source => (row.book ? "both" : row.place ? "page" : "box");
+// 1 Dec 2026 (Maharaj Saheb on 11.16.1: the new anuvaad of the box text was good): where the book has
+// no Gujarati, the new anuvaad is of the box's own text, not of our book's page
+const defaultSource = (row: Row): Source => (row.book ? "both" : "box");
 const sourceOf = (row: Row): Source => row.source ?? defaultSource(row);
 
 const ACCEPT = "application/pdf,image/jpeg,image/png";
