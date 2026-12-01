@@ -162,13 +162,13 @@ export function readerLineForAi(ai: AiDerivation): ReaderLine {
     head: ai.word,
     body: ` - ${body}${ai.source ? ` [${ai.source}]` : ""}`,
     source: "ai",
-    note: "Not in any kosh: written by AI. Verify before use.",
+    note: "Not in any kosh. Verify before use.",
   };
 }
 
 export function readerLineForVigraha(vishay: string, vigraha: string): ReaderLine {
   const text = String(vigraha ?? "").trim().replace(/\s*।?\s*$/u, "");
-  return { head: vishay, body: ` - ${text}। [समासविग्रह]`, source: "vigraha", note: "Samasa vigraha written by AI. Verify before use." };
+  return { head: vishay, body: ` - ${text}। [समासविग्रह]`, source: "vigraha", note: "Samasa vigraha: verify before use." };
 }
 
 export function tableRowForEntry(entry: VyutpattiEntry): TableRow {
@@ -190,10 +190,10 @@ export function tableRowForEntry(entry: VyutpattiEntry): TableRow {
 export function tableRowForAi(ai: AiDerivation): TableRow {
   const head = grammar(ai.gender, ai.derivation);
   return {
-    granth: ai.source || "AI",
+    granth: ai.source || "—",
     shastraPath: `${ai.word}${head ? ` - ${head}` : ""}${ai.source ? ` (${ai.source})` : ""}`,
     pubRem: "",
-    inRem: `${meaningPhrase(ai.meaningGu)} કોઈ કોશમાં નથી, AI દ્વારા; ચકાસવું.`.trim(),
+    inRem: `${meaningPhrase(ai.meaningGu)} કોઈ કોશમાં નથી; ચકાસવું.`.trim(),
     source: "ai",
   };
 }

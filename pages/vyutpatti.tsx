@@ -733,7 +733,7 @@ export default function VyutpattiPage({ aiOn = false }: { aiOn?: boolean }) {
                                 ) : null}
                               </div>
                               <div className="vyLineMeta">
-                                {row.source !== "kosh" ? <span className="vyTag">AI · check</span> : null}
+                                {row.source !== "kosh" ? <span className="vyTag">check</span> : null}
                                 {row.source === "kosh" && /પાના સાથે ચકાસો/.test(row.inRem) ? <span className="vyTag">check page</span> : null}
                                 <button type="button" className="vyX" onClick={() => removeRow(item.key, index)} aria-label={`Remove entry ${index + 1}, ${head}`}>
                                   ×

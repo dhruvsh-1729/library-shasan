@@ -108,7 +108,7 @@ async function chatRequest(opts: ChatOpts) {
   let body: unknown;
   try { body = JSON.parse(text); } catch { body = text; }
   if (!res.ok) {
-    const msg = (body as { error?: { message?: string } })?.error?.message ?? `Sarvam chat failed (${res.status})`;
+    const msg = (body as { error?: { message?: string } })?.error?.message ?? `The anuvaad service failed (${res.status})`;
     const retryAfter = Number(res.headers.get("retry-after"));
     throw new SarvamChatError(msg, res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfter, body } : body);
   }
@@ -120,8 +120,8 @@ async function chatRequest(opts: ChatOpts) {
   if (!content) {
     throw new SarvamChatError(
       choice?.finish_reason === "length"
-        ? "The model ran out of room before answering. Please ask again."
-        : "The model returned an empty answer.",
+        ? "The answer ran out of room. Please ask again."
+        : "An empty answer came back. Please try again.",
       502,
       body
     );
@@ -184,7 +184,7 @@ async function chatStreamOnce(opts: ChatOpts & StreamHandlers) {
     const text = await res.text().catch(() => "");
     let body: unknown;
     try { body = JSON.parse(text); } catch { body = text; }
-    const msg = (body as { error?: { message?: string } })?.error?.message ?? `Sarvam chat failed (${res.status})`;
+    const msg = (body as { error?: { message?: string } })?.error?.message ?? `The anuvaad service failed (${res.status})`;
     throw new SarvamChatError(msg, res.status || 502, body);
   }
 
@@ -226,8 +226,8 @@ async function chatStreamOnce(opts: ChatOpts & StreamHandlers) {
   if (!content.trim()) {
     throw new SarvamChatError(
       finishReason === "length"
-        ? "The model ran out of room before answering. Please ask again."
-        : "The model returned an empty answer.",
+        ? "The answer ran out of room. Please ask again."
+        : "An empty answer came back. Please try again.",
       502,
       { finishReason, usage }
     );

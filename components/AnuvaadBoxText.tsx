@@ -142,7 +142,7 @@ export function AnuvaadBoxText({ onBack }: { onBack: () => void }) {
         <h1 className="exQuestion">Box text only</h1>
         <p className="vyLabel">
           <span>
-            From the box file, only <strong>Sr. no., Granth and ShastraPath</strong> — as a PDF with no header, footer or column names, or as a Word / Excel file to open and edit. <strong>No AI is used.</strong> A box PDF printed from the box software is read in a few seconds.
+            From the box file, only <strong>Sr. no., Granth and ShastraPath</strong> — as a PDF with no header, footer or column names, or as a Word / Excel file to open and edit. A box PDF printed from the box software is read in a few seconds.
           </span>
         </p>
         <div

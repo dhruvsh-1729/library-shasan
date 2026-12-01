@@ -71,7 +71,7 @@ export function parseJsonReply(text: string): unknown {
 
 async function claude(request: LlmRequest, usage: Usage) {
   const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new LlmError("Claude is not set up on this server (OPENROUTER_API_KEY is missing).", 503);
+  if (!key) throw new LlmError("The reading is not set up on this server.", 503);
   const content: unknown[] = (request.files ?? []).map((file) => ({
     type: "file",
     file: { filename: file.name, file_data: `data:application/pdf;base64,${Buffer.from(file.pdf).toString("base64")}` },
@@ -97,12 +97,12 @@ async function claude(request: LlmRequest, usage: Usage) {
     error?: { message?: string };
   } | null;
   if (!res.ok || !body?.choices?.length) {
-    throw new LlmError(`Claude did not answer (${res.status}${body?.error?.message ? `: ${body.error.message}` : ""}).`);
+    throw new LlmError(`The reading did not answer (${res.status}${body?.error?.message ? `: ${body.error.message}` : ""}).`);
   }
   usage.calls += 1;
   usage.costUsd += Number(body.usage?.cost ?? 0);
   const choice = body.choices[0];
-  if (choice.finish_reason === "length") throw new LlmError("Claude's answer was too long and was cut off.");
+  if (choice.finish_reason === "length") throw new LlmError("The reading was too long and was cut off.");
   return String(choice.message?.content ?? "");
 }
 
@@ -121,7 +121,7 @@ async function sarvam(request: LlmRequest, usage: Usage) {
 
 /** Asks the engine and parses its JSON answer; one retry when the JSON is broken. */
 export async function askJson(engine: Engine, request: LlmRequest, usage: Usage): Promise<unknown> {
-  if (!AI_ENABLED) throw new LlmError("The AI is switched off.", 503);
+  if (!AI_ENABLED) throw new LlmError("This reading is switched off.", 503);
   const ask = engine === "claude" ? claude : sarvam;
   try {
     return parseJsonReply(await ask(request, usage));

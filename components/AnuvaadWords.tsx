@@ -145,13 +145,13 @@ export function AnuvaadWords({ onBack }: { onBack: () => void }) {
             <span className="indic">वनस्पति</span> → the meaning she wrote).
           </p>
           <p>
-            <strong>Why:</strong> when the AI makes an anuvaad, it must use these meanings; and Vyutpatti shows them next to the kosh entries.
+            <strong>Why:</strong> when a new anuvaad is made, it must use these meanings; and Vyutpatti shows them next to the kosh entries.
           </p>
           <p>
             <strong>How to add:</strong> press the blue button, give a box file <em>and</em> Maharaj Saheb&apos;s finished Gujarati anuvaad of it. The words
             and their Gujarati are picked out; you tick the right ones and save. To look a word up, type it in &ldquo;Find a saved word&rdquo;.
           </p>
-          <p>Nothing here is needed for the normal anuvaad — it only makes the AI&apos;s Gujarati closer to Maharaj Saheb&apos;s.</p>
+          <p>Nothing here is needed for the normal anuvaad — it only makes the new Gujarati closer to Maharaj Saheb&apos;s.</p>
         </div>
         {notice ? <p className="anNote">{notice}</p> : null}
 

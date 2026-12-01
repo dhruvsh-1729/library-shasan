@@ -91,7 +91,7 @@ export function AnuvaadView({
       </div>
       {literal ? (
         <details className="vyDetails anLiteral">
-          <summary>Word-by-word meaning the AI worked from (only to check its anuvaad)</summary>
+          <summary>Word-by-word meaning the anuvaad worked from (only to check it)</summary>
           <p className="indic" lang="gu">{literal}</p>
         </details>
       ) : null}

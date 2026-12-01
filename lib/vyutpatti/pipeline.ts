@@ -803,8 +803,8 @@ export async function buildVyutpatti(
   const vishay = cleanVishay(input.vishay);
   const usage = newUsage();
   const notes: string[] = [];
-  if (!AI_ENABLED) notes.push("AI is switched off: entries come from the kept readings or the OCR text, with no samāsa vigraha. Check them against the page.");
-  else if (engine === "sarvam") notes.push("Read with Sarvam: Shabda Ratna Mahodadhi's Gujarati meanings come from OCR text, not the scan. Check them against the page.");
+  if (!AI_ENABLED) notes.push("The reading is switched off: entries come from the kept readings or the OCR text, with no samāsa vigraha. Check them against the page.");
+  else if (engine === "sarvam") notes.push("Text reading: Shabda Ratna Mahodadhi's Gujarati meanings come from OCR text, not the scan. Check them against the page.");
 
   progress("Splitting");
   const plan = (options.parts?.length ? planFromParts(options.parts) : null) ?? (await planVishay(engine, vishay, usage));
@@ -902,7 +902,7 @@ export async function buildVyutpatti(
     (w) => !w.entries.length && !w.brokenInto && (w.role === "part" || (w.role === "whole" && !plan.vigraha && looked.length <= 1))
   );
   if (missing.length && AI_ENABLED) {
-    progress(`${missing.length} word${missing.length === 1 ? "" : "s"} in no kosh: writing with AI`);
+    progress(`${missing.length} word${missing.length === 1 ? "" : "s"} in no kosh: writing them`);
     // A derived word whose base a kosh has is derived from that base (शिथिलता from शिथिल).
     const withBase = missing.map((w) => {
       const base = words.find((b) => b.role === "base" && b.of === w.word && b.entries.length);

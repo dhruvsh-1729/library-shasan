@@ -286,7 +286,7 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
           <h1 className="exQuestion">Which APC file?</h1>
           <p className="vyLabel">
             <span>
-              A Gitarth Ganga code file (APC). <strong>No AI is used.</strong> For each (क्र.) entry only the granth, the adhyay and the śāstra text are kept; it is found in our books and printed with
+              A Gitarth Ganga code file (APC). For each (क्र.) entry only the granth, the adhyay and the śāstra text are kept; it is found in our books and printed with
               the book&apos;s own pages (and the Shrirang Library Gujarati — the book&apos;s printed translation — where it has one).
             </span>
           </p>
@@ -345,7 +345,7 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
           {exportError ? <p className="exError" role="alert">{exportError}</p> : null}
           {saved && !exportError ? <p className="anSaved" role="status">{saved}</p> : null}
           <p className="anNote">
-            From <strong>{file?.name}</strong>. No AI is used: the text is the file&apos;s own, the Gujarati is the book&apos;s own. Check each entry&apos;s text and untick any to leave out. The PDF gives each entry,
+            From <strong>{file?.name}</strong>. The text is the file&apos;s own, the Gujarati is the book&apos;s own. Check each entry&apos;s text and untick any to leave out. The PDF gives each entry,
             then the page(s) of our book it is on.
           </p>
           {entries.map((e) => (

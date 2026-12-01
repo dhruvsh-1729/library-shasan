@@ -130,10 +130,10 @@ async function mergePdf(uploads: Upload[], anuvaad: ArrayBuffer, only?: (upload:
 // Diksha, 25 Nov 2026: "the ready translation taken from our PDFs — call it Shrirang Library"; "the 4
 // options, what is the difference, mainly the 4th"; "is the 3rd made on the spot or kept ready?"
 const SOURCE_LABEL: Record<Source, string> = {
-  both: "Shrirang Library (no AI, the passage in bold) and, beside it, the AI anuvaad of the box's Sanskrit / Prakrit",
-  book: "Shrirang Library only (no AI); the passage's part is in bold",
-  page: "AI anuvaad of the Sanskrit / Prakrit on our book's page",
-  box: "AI anuvaad of the Sanskrit / Prakrit written in the box",
+  both: "Shrirang Library (the passage in bold) and, beside it, a new anuvaad of the box's Sanskrit / Prakrit",
+  book: "Shrirang Library only; the passage's part is in bold",
+  page: "New anuvaad of the Sanskrit / Prakrit on our book's page",
+  box: "New anuvaad of the Sanskrit / Prakrit written in the box",
 };
 
 /** One choice, with a line under it saying plainly what it gives. */
@@ -150,12 +150,12 @@ function SourceOption({ checked, onChange, title, explain }: { checked: boolean;
 }
 
 const EXPLAIN = {
-  both: "Left: the Gujarati already printed in our Shrirang Library book — no AI. Right: the AI's Gujarati of the box's Sanskrit / Prakrit, made now.",
-  book: "Only the Gujarati printed in the book. No AI at all. Where the book has no Gujarati for a passage, the PDF says so and shows the box text.",
-  page: "Source = the page of OUR LIBRARY BOOK where this passage was found. The AI reads that page's Sanskrit / Prakrit (the whole page, so it may say a little more than the box). Use it only when the box text is badly read.",
-  box: "Source = THIS BOX ROW. The AI reads exactly the Sanskrit / Prakrit written in the box — nothing more, nothing less.",
+  both: "Left: the Gujarati already printed in our Shrirang Library book. Right: a new Gujarati anuvaad of the box's Sanskrit / Prakrit, made now.",
+  book: "Only the Gujarati printed in the book. Where the book has no Gujarati for a passage, the PDF says so and shows the box text.",
+  page: "Source = the page of OUR LIBRARY BOOK where this passage was found. The new anuvaad reads that page's Sanskrit / Prakrit (the whole page, so it may say a little more than the box). Use it only when the box text is badly read.",
+  box: "Source = THIS BOX ROW. The new anuvaad reads exactly the Sanskrit / Prakrit written in the box — nothing more, nothing less.",
 };
-const ON_THE_SPOT = "Shrirang Library = the Gujarati already printed in our books. Every AI anuvaad is made on the spot when you press “Make the Gujarati anuvaad” — nothing is kept ready in advance.";
+const ON_THE_SPOT = "Shrirang Library = the Gujarati already printed in our books. Every new anuvaad is made on the spot when you press “Make the Gujarati anuvaad” — nothing is kept ready in advance.";
 
 /** "Download it with 4 pages before and after": fetched here, so the phone shows that it is coming and when it is saved. */
 function NearbyPages({ place, first, last }: { place: LocatedPassage; first: number; last: number }) {
@@ -234,19 +234,19 @@ function PlaceBox({ row, onFind, onSource }: { row: Row; onFind: () => void; onS
         <legend>Make this passage&apos;s anuvaad from</legend>
         {book ? (
           <>
-            <SourceOption checked={source === "both"} onChange={() => onSource("both")} title="1. Shrirang Library + AI, side by side" explain={EXPLAIN.both} />
-            <SourceOption checked={source === "book"} onChange={() => onSource("book")} title="2. Shrirang Library only (no AI)" explain={EXPLAIN.book} />
+            <SourceOption checked={source === "both"} onChange={() => onSource("both")} title="1. Shrirang Library + new anuvaad, side by side" explain={EXPLAIN.both} />
+            <SourceOption checked={source === "book"} onChange={() => onSource("book")} title="2. Shrirang Library only" explain={EXPLAIN.book} />
           </>
         ) : (
           <SourceOption
             checked={source === "book"}
             onChange={() => onSource("book")}
-            title="No AI"
+            title="Shrirang Library only"
             explain="The book has no Gujarati for this passage, so the PDF only says so and shows the box text."
           />
         )}
-        <SourceOption checked={source === "page"} onChange={() => onSource("page")} title={`${book ? "3. " : ""}AI translates our library book (not the box)`} explain={EXPLAIN.page} />
-        <SourceOption checked={source === "box"} onChange={() => onSource("box")} title={`${book ? "4. " : ""}AI translates the box (recommended for AI)`} explain={EXPLAIN.box} />
+        <SourceOption checked={source === "page"} onChange={() => onSource("page")} title={`${book ? "3. " : ""}New anuvaad of our library book (not the box)`} explain={EXPLAIN.page} />
+        <SourceOption checked={source === "box"} onChange={() => onSource("box")} title={`${book ? "4. " : ""}New anuvaad of the box (recommended)`} explain={EXPLAIN.box} />
         <small className="vyHint">{ON_THE_SPOT}</small>
       </fieldset>
     </div>
@@ -412,11 +412,11 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
         for (let attempt = 0; attempt < 2 && !ai; attempt += 1) {
           if (attempt) await new Promise((resolve) => setTimeout(resolve, 6000));
           ai = await aiOfBox(row).catch((error) => {
-            problem = error instanceof Error ? error.message : "The AI anuvaad could not be prepared.";
+            problem = error instanceof Error ? error.message : "The new anuvaad could not be prepared.";
             return null;
           });
         }
-        updateRow(row.key, ai ? { status: "done", aiMarkup: ai.markup, literal: ai.literal } : { status: "done", aiError: problem || "The AI anuvaad could not be prepared." });
+        updateRow(row.key, ai ? { status: "done", aiMarkup: ai.markup, literal: ai.literal } : { status: "done", aiError: problem || "The new anuvaad could not be prepared." });
         return true;
       }
       const ai = source === "page" && place ? await aiOfPage(place) : await aiOfBox(row);
@@ -447,7 +447,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error || "The anuvaad could not be prepared.");
-    const head = `(અમારી લાઇબ્રેરીના પાનાનો AI અનુવાદ: ${whereFrom(place, [place.page])})`;
+    const head = `(અમારી લાઇબ્રેરીના પાનાનો નવો અનુવાદ: ${whereFrom(place, [place.page])})`;
     return { markup: `${head}\n${String(json.markup ?? "")}`, literal: String(json.literal ?? "") };
   }
 
@@ -460,7 +460,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error || "The anuvaad could not be prepared.");
-    const head = `(બોક્સના પાઠનો AI અનુવાદ${row.granth ? `: ${row.granth}` : ""})`;
+    const head = `(બોક્સના પાઠનો નવો અનુવાદ${row.granth ? `: ${row.granth}` : ""})`;
     return { markup: `${head}\n${String(json.markup ?? "")}`, literal: String(json.literal ?? "") };
   }
 
@@ -543,7 +543,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
             caption: [r.sr ? `Sr. ${r.sr}` : "", r.vishay, r.granth].filter(Boolean).join(" · "),
             markup: r.markup,
             // side by side: the book's Gujarati on the left, the AI's on the right
-            ...(sourceOf(r) === "both" && r.aiMarkup ? { aside: r.aiMarkup, labels: ["શ્રીરંગ લાઇબ્રેરી (ગ્રંથનો અનુવાદ)", "AI અનુવાદ"] } : {}),
+            ...(sourceOf(r) === "both" && r.aiMarkup ? { aside: r.aiMarkup, labels: ["શ્રીરંગ લાઇબ્રેરી (ગ્રંથનો અનુવાદ)", "નવો અનુવાદ"] } : {}),
           })),
         }),
       });
@@ -783,9 +783,9 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
           ) : null}
           <fieldset className="anSource">
             <legend>Make the anuvaad of all passages from</legend>
-            <SourceOption checked={from === "auto"} onChange={() => chooseFrom("auto")} title="Shrirang Library + AI, side by side" explain={`${EXPLAIN.both} Where the book has no Gujarati, only the AI.`} />
-            <SourceOption checked={from === "book"} onChange={() => chooseFrom("book")} title="Shrirang Library only (no AI)" explain={EXPLAIN.book} />
-            <SourceOption checked={from === "ai"} onChange={() => chooseFrom("ai")} title="AI only (AI translates the box)" explain={EXPLAIN.box} />
+            <SourceOption checked={from === "auto"} onChange={() => chooseFrom("auto")} title="Shrirang Library + new anuvaad, side by side" explain={`${EXPLAIN.both} Where the book has no Gujarati, only the new anuvaad.`} />
+            <SourceOption checked={from === "book"} onChange={() => chooseFrom("book")} title="Shrirang Library only" explain={EXPLAIN.book} />
+            <SourceOption checked={from === "ai"} onChange={() => chooseFrom("ai")} title="New anuvaad only (of the box)" explain={EXPLAIN.box} />
             <small className="vyHint">{ON_THE_SPOT} Each passage below can still be changed on its own.</small>
           </fieldset>
           <p className="anNote">
@@ -895,11 +895,11 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
                 {sourceOf(row) === "both" && row.markup !== undefined && (row.status === "done" || row.status === "running") ? (
                   <div className="anSide">
                     <section>
-                      <h3 className="anSideHead">શ્રીરંગ લાઇબ્રેરી <small>(Shrirang Library — the book&apos;s printed Gujarati, no AI)</small></h3>
+                      <h3 className="anSideHead">શ્રીરંગ લાઇબ્રેરી <small>(Shrirang Library — the book&apos;s printed Gujarati)</small></h3>
                       <AnuvaadView markup={row.markup} onChange={(markup) => updateRow(row.key, { markup })} />
                     </section>
                     <section>
-                      <h3 className="anSideHead">AI અનુવાદ <small>(of the box&apos;s Sanskrit / Prakrit text)</small></h3>
+                      <h3 className="anSideHead">નવો અનુવાદ <small>(of the box&apos;s Sanskrit / Prakrit text)</small></h3>
                       {row.aiMarkup !== undefined ? (
                         <AnuvaadView markup={row.aiMarkup} literal={row.literal} onChange={(aiMarkup) => updateRow(row.key, { aiMarkup })} />
                       ) : row.aiError ? (
@@ -911,7 +911,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
                             <span />
                             <span />
                           </span>
-                          Making the AI anuvaad
+                          Making the new anuvaad
                         </p>
                       )}
                     </section>
@@ -990,12 +990,12 @@ export default function AnuvaadPage() {
                   <span>The printed box tables (Sr. No. · Granth · ShastraPath). Each passage is found in our books; the Shrirang Library (the book&apos;s printed Gujarati) is used where it has one.</span>
                 </button>
                 <button type="button" className="exChoice" onClick={() => choose("boxtext")}>
-                  <strong>Box text only (no AI)</strong>
+                  <strong>Box text only</strong>
                   <span>From a box file, only Sr. no., Granth and ShastraPath — as a PDF with no headers, or a Word / Excel file to edit.</span>
                 </button>
                 <button type="button" className="exChoice" onClick={() => choose("apc")}>
-                  <strong>APC files (no AI)</strong>
-                  <span>Gitarth Ganga code files. Each entry&apos;s granth, adhyay and text are kept, found in our books and printed with the book&apos;s own pages. No AI is used.</span>
+                  <strong>APC files</strong>
+                  <span>Gitarth Ganga code files. Each entry&apos;s granth, adhyay and text are kept, found in our books and printed with the book&apos;s own pages.</span>
                 </button>
                 <button type="button" className="exChoice" onClick={() => choose("words")}>
                   <strong>Saved words</strong>
