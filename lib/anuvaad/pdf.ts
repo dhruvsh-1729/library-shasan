@@ -43,10 +43,27 @@ type Ctx = { doc: PDFDocument; text: TextDrawer; ascent: (size: number) => numbe
 function drawLines(ctx: Ctx, page: PDFPage, lines: ReturnType<typeof wrapPieces>, x: number, baseline: number, size: number) {
   lines.forEach((words, i) => {
     let pen = x;
+    const base = baseline - i * size * LEADING;
+    // an underline runs on under the spaces between underlined words
+    let lineFrom: number | null = null;
+    let lastEnd = x;
+    const underlineTo = (end: number) => {
+      if (lineFrom === null) return;
+      const y = base - size * 0.32;
+      page.drawLine({ start: { x: lineFrom, y }, end: { x: end, y }, thickness: 0.7, color: BLACK });
+      lineFrom = null;
+    };
     words.forEach((w, k) => {
       if (k) pen += w.space;
-      for (const part of w.parts) pen = ctx.text.draw(page, part.runs, pen, baseline - i * size * LEADING, size);
+      for (const part of w.parts) {
+        const start = pen;
+        pen = ctx.text.draw(page, part.runs, pen, base, size);
+        if (part.underline) lineFrom ??= start;
+        else underlineTo(lastEnd);
+        lastEnd = pen;
+      }
     });
+    underlineTo(lastEnd);
   });
 }
 
@@ -143,7 +160,8 @@ export function drawAnuvaadPages(
             : [{ text: block.text, weight: "regular" }];
           break;
         case "main":
-          pieces = [{ text: block.text, weight: "bold" }];
+          // Maharaj Saheb, 4 Dec 2026: the anuvaad of our own box text is underlined
+          pieces = [{ text: block.text, weight: "bold", underline: true }];
           break;
         default:
           pieces = [{ text: block.text, weight: "regular" }];
