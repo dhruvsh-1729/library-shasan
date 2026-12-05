@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { toJpeg } from "@/components/PhotoText";
 import { fileType, readStream, saveBlob } from "@/lib/anuvaad/browser";
+import { MyFilesPicker } from "@/components/MyFilesPicker";
+import { keepUploads } from "@/lib/user-files-browser";
 import { type BoxRow, parseBoxPages } from "@/lib/anuvaad/box";
 import { BOX_TEXT_WIDTHS, boxTextFileName, boxTextRows } from "@/lib/anuvaad/box-text";
 import { docxTable } from "@/lib/docx-lite";
@@ -36,6 +38,7 @@ export function AnuvaadBoxText({ onBack }: { onBack: () => void }) {
   }, [rows]);
 
   async function addFiles(files: FileList | File[]) {
+    void keepUploads(Array.from(files));
     const fresh: Upload[] = [];
     for (const file of Array.from(files)) {
       const type = fileType(file);
@@ -168,6 +171,7 @@ export function AnuvaadBoxText({ onBack }: { onBack: () => void }) {
           <button type="button" className="vyLink" onClick={() => picker.current?.click()} disabled={reading}>
             Choose the box files
           </button>
+          <MyFilesPicker multiple onPick={(files) => void addFiles(files)} disabled={reading} />
           <span className="vyHint">or drop them here · PDF, JPG, PNG</span>
         </div>
         {uploads.length ? (

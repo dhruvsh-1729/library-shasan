@@ -3,6 +3,8 @@ import type { PDFDocument } from "pdf-lib";
 import { AnuvaadView } from "@/components/AnuvaadView";
 import { PageThumb } from "@/components/PageThumb";
 import { addImagePage, fileType, readStream, saveBlob } from "@/lib/anuvaad/browser";
+import { MyFilesPicker } from "@/components/MyFilesPicker";
+import { keepUploads } from "@/lib/user-files-browser";
 import { parseAnuvaad } from "@/lib/anuvaad/markup";
 import { MAX_PAGES_PER_RUN, describePages, gujaratiNumber, pageText, parsePageList } from "@/lib/anuvaad/pages";
 import type { LocatedPassage } from "@/lib/anuvaad/locate";
@@ -104,6 +106,7 @@ export function AnuvaadPages({ onBack }: { onBack: () => void }) {
   // ------------------------------------------------------------ 1. the file
 
   async function openPdf(file: File) {
+    void keepUploads([file]);
     setOpening(true);
     setFileError("");
     try {
@@ -125,6 +128,7 @@ export function AnuvaadPages({ onBack }: { onBack: () => void }) {
   }
 
   async function addPhotos(files: File[]) {
+    void keepUploads(files);
     const fresh: Photo[] = [];
     for (const file of files) {
       const type = fileType(file);
@@ -461,6 +465,16 @@ export function AnuvaadPages({ onBack }: { onBack: () => void }) {
           <button type="button" className="exSecondary exWide anBig" onClick={() => photoPicker.current?.click()} disabled={opening}>
             {source?.kind === "photos" ? "Add more photos" : "Or choose photos of the pages"}
           </button>
+          <MyFilesPicker
+            accept={/pdf|image/}
+            multiple
+            disabled={opening}
+            onPick={(picked) => {
+              const pdf = picked.find((f) => f.type === "application/pdf");
+              if (pdf) void openPdf(pdf);
+              else void addPhotos(picked.filter((f) => f.type.startsWith("image/")));
+            }}
+          />
           {fileError ? (
             <p className="exError" role="alert">
               {fileError}

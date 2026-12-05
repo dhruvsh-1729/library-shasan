@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fileType, readStream } from "@/lib/anuvaad/browser";
+import { MyFilesPicker } from "@/components/MyFilesPicker";
+import { keepUploads } from "@/lib/user-files-browser";
 
 // "Saved words" on /anuvaad (Maharaj Saheb, 9 Nov 2026): the śāstra words of
 // the box files with the Gujarati his anuvaad gives them, kept for everyone.
@@ -175,6 +177,7 @@ export function AnuvaadWords({ onBack }: { onBack: () => void }) {
                 // (Diksha, 17 Nov 2026: "choose file — nothing gets selected")
                 const picked = Array.from(e.target.files ?? []);
                 setFiles((list) => [...list, ...picked]);
+                void keepUploads(picked);
                 e.target.value = "";
               }}
             />
@@ -182,6 +185,7 @@ export function AnuvaadWords({ onBack }: { onBack: () => void }) {
               <button type="button" className="anChip" onClick={() => picker.current?.click()} disabled={Boolean(progress)}>
                 Choose files
               </button>
+              <MyFilesPicker multiple onPick={(picked) => setFiles((list) => [...list, ...picked])} disabled={Boolean(progress)} />
               {files.map((f, i) => (
                 <span key={`${f.name}-${i}`} className="anChip">
                   {f.name}{" "}

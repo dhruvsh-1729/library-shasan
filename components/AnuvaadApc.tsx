@@ -1,26 +1,28 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { AnuvaadView } from "@/components/AnuvaadView";
 import { fileType, readStream, saveBlob } from "@/lib/anuvaad/browser";
+import { MyFilesPicker } from "@/components/MyFilesPicker";
+import { keepUploads } from "@/lib/user-files-browser";
 import { toJpeg } from "@/components/PhotoText";
-import { type ApcEntry, apcEntryMarkup, parseApcPages } from "@/lib/anuvaad/apc";
+import { type ApcEntry, parseApcPages } from "@/lib/anuvaad/apc";
+import { type ApcOutcome, apcNewAnuvaadMarkup, apcReportMarkup, bookMainText, fillMissingNumbers } from "@/lib/anuvaad/apc-report";
 import type { LocatedPassage } from "@/lib/anuvaad/locate";
 import type { BookText } from "@/lib/anuvaad/book-text";
 import { bookMarkup, choosePlace } from "@/lib/anuvaad/book-place";
 
-// "APC files (no AI)" on /anuvaad (Maharaj Saheb and Diksha, 17-18 Nov 2026:
-// the society does not want the Gitarth Ganga code files to touch AI; "the
+// "APC files" on /anuvaad (Maharaj Saheb and Diksha, 17-18 Nov 2026: "the
 // system splits them, finds the pages and prints the PDF pages").
 //
-//   1. The APC PDF's own text is read (a scan, which has none, is read page by
-//      page as the box files are: reading only, nothing is translated).
+//   1. The APC PDF's own text is read (a scan, or a text layer in an old font,
+//      is read page by page as the box files are).
 //   2. Each (क्र.-N) entry keeps the granth, the adhyay and the śāstra text
 //      (lib/anuvaad/apc); the rest is left out.
 //   3. Each entry is found in our books; where the book has its own Gujarati,
 //      it is shown (its part in bold).
-//   4. One PDF: each entry (granth, adhyay, the text framed, the book's
-//      Gujarati), then the library page(s) it is on, cut from our book.
-//
-// No AI writes anything here. Nothing is kept on the server.
+//   4. One PDF (Maharaj Saheb and Pooja ben, 5 Dec 2026): a report page, then
+//      per kram only the library pages ±2 with our text underlined, and a new
+//      anuvaad below them where the book has no Gujarati — the one step that
+//      writes anything, asked for on 5 Dec ("जिसमें भाषांतर ना मिले वह आप करवा देना").
 
 type Entry = ApcEntry & {
   key: number;
@@ -74,7 +76,6 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
   const [reading, setReading] = useState("");
   const [readError, setReadError] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [nearby, setNearby] = useState(false);
   const [exporting, setExporting] = useState("");
   const [exportError, setExportError] = useState("");
   const [saved, setSaved] = useState("");
@@ -98,6 +99,7 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
   }, [file]);
 
   async function take(list: FileList | File[]) {
+    void keepUploads(Array.from(list));
     const f = Array.from(list).find((x) => ["application/pdf", "image/jpeg", "image/png"].includes(fileType(x)));
     if (!f) {
       setReadError("Choose the APC file as a PDF (or a photo of a page).");
@@ -199,66 +201,84 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
     );
   }
 
-  /** The library pages to print after an entry: where its text and the book's Gujarati are (±4 when asked), at most 15. */
-  function pagesFor(e: Entry): [number, number] | null {
-    const place = e.place;
-    if (!place?.pdfUrl) return null;
-    const own = [place.page, ...(e.book?.pages ?? [])];
-    let from = Math.min(...own);
-    let to = Math.max(...own);
-    if (nearby) {
-      from = Math.max(1, from - 4);
-      to += 4;
-    }
-    return [from, Math.min(to, from + 14)];
-  }
-
+  /**
+   * One PDF the way Maharaj Saheb asked on 5 Dec 2026: a report page of which
+   * kram were done how, then for each kram only its library pages (±2, our
+   * text underlined; lib/anuvaad/apc-pages) and, where the book has no
+   * Gujarati of it, a new anuvaad below them. No typeset copy of the entry
+   * ("कट किया हुआ डेटा नहीं चाहिए" — they have the APC file).
+   */
   async function exportPdf() {
-    const chosen = entries.filter((e) => e.include && e.text.trim());
+    const chosen = fillMissingNumbers(entries.filter((e) => e.include && e.text.trim()));
     if (!chosen.length || exporting) return;
-    setExporting("Making the entry pages…");
+    setExporting("Starting…");
     setExportError("");
     setSaved("");
     try {
-      const res = await fetch("/api/anuvaad/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          numbers: false,
-          sections: chosen.map((e) => ({
-            caption: e.no ? `(क्र.-${e.no})` : "",
-            markup: [apcEntryMarkup(e), e.place && e.book ? bookMarkup(e.place, e.book) : ""].filter(Boolean).join("\n"),
-          })),
-        }),
-      });
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        throw new Error(json.error || `The PDF could not be made (${res.status}).`);
-      }
-      const starts = (res.headers.get("X-Section-Starts") ?? "").split(",").filter(Boolean).map(Number);
-      if (starts.length !== chosen.length) throw new Error("The PDF could not be put together. Please try again.");
       const { PDFDocument } = await import("pdf-lib");
-      const text = await PDFDocument.load(await res.arrayBuffer());
-      const out = await PDFDocument.create();
-      out.setTitle(`${pdfName(file?.name ?? "APC")} - APC`);
-      let cut = 0;
+      const body = await PDFDocument.create();
+      const outcomes: ApcOutcome[] = [];
+      const typeset = async (markup: string, caption = "") => {
+        const res = await fetch("/api/anuvaad/pdf", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ numbers: false, sections: [{ caption, markup }] }),
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `The PDF could not be made (${res.status}).`);
+        return PDFDocument.load(await res.arrayBuffer());
+      };
       for (let k = 0; k < chosen.length; k += 1) {
         const e = chosen[k];
-        const own = Array.from({ length: (starts[k + 1] ?? text.getPageCount()) - starts[k] }, (_, j) => starts[k] + j);
-        for (const page of await out.copyPages(text, own)) out.addPage(page);
-        const range = pagesFor(e);
-        if (!range || !e.place) continue;
-        setExporting(`Cutting the library pages (${k + 1} of ${chosen.length})…`);
-        const pages = await fetch(`/api/anuvaad/located-pdf?granth=${encodeURIComponent(e.place.granthKey)}&from=${range[0]}&to=${range[1]}`);
-        if (!pages.ok) continue;
-        const src = await PDFDocument.load(await pages.arrayBuffer(), { ignoreEncryption: true });
-        for (const page of await out.copyPages(src, src.getPageIndices())) out.addPage(page);
-        cut += 1;
+        setExporting(`Kram ${e.no || k + 1} (${k + 1} of ${chosen.length}): cutting the library pages…`);
+        let pages: number[] = [];
+        if (e.place) {
+          const res = await fetch("/api/anuvaad/apc-pages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ granthKey: e.place.granthKey, page: e.place.page, bookPages: e.book?.pages ?? [], passage: e.text, gujarati: e.book ? bookMainText(e.book.markup) : "", label: `APC Kr. ${e.no}` }),
+          });
+          if (res.ok) {
+            pages = (res.headers.get("X-Pdf-Pages") ?? "").split(",").filter(Boolean).map(Number);
+            const src = await PDFDocument.load(await res.arrayBuffer(), { ignoreEncryption: true });
+            for (const page of await body.copyPages(src, src.getPageIndices())) body.addPage(page);
+          }
+        }
+        let anuvaad = false;
+        if (!e.book) {
+          setExporting(`Kram ${e.no || k + 1} (${k + 1} of ${chosen.length}): writing the new anuvaad…`);
+          const res = await fetch("/api/anuvaad/translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ vishay: "", granth: e.granth, passage: e.text }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (res.ok && json.markup) {
+            const pdf = await typeset(apcNewAnuvaadMarkup(e, json.markup), e.no ? `(क्र.-${e.no})` : "");
+            for (const page of await body.copyPages(pdf, pdf.getPageIndices())) body.addPage(page);
+            anuvaad = true;
+          }
+        }
+        outcomes.push({
+          no: e.no,
+          granth: e.granth,
+          foundIn: e.place && pages.length ? `${e.place.granthName}${e.place.bookNumber ? ` (${e.place.bookNumber})` : ""}, PDF ${pages[0]}-${pages[pages.length - 1]}` : "",
+          book: Boolean(e.book),
+          anuvaad,
+          ...(e.place && !pages.length ? { noPdf: e.place.granthName } : {}),
+        });
       }
+      setExporting("Putting the PDF together…");
+      const title = pdfName(file?.name ?? "APC");
+      const report = await typeset(apcReportMarkup(title, outcomes));
+      const out = await PDFDocument.create();
+      out.setTitle(`${title} - APC`);
+      for (const page of await out.copyPages(report, report.getPageIndices())) out.addPage(page);
+      for (const page of await out.copyPages(body, body.getPageIndices())) out.addPage(page);
       const bytes = await out.save();
-      const name = `${pdfName(file?.name ?? "APC")} - granth pages.pdf`;
+      const name = `${title} - granth pages.pdf`;
       saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), name);
-      setSaved(`Saved “${name}” to your downloads (${chosen.length} entries, ${cut} with their library pages, ${out.getPageCount()} pages).`);
+      const cut = outcomes.filter((o) => o.foundIn).length;
+      setSaved(`Saved “${name}” to your downloads and to My files › Ready (${chosen.length} kram, ${cut} with their library pages, ${out.getPageCount()} pages).`);
     } catch (error) {
       setExportError(error instanceof Error ? error.message : "The PDF could not be made.");
     } finally {
@@ -313,6 +333,7 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
             <button type="button" className="vyLink" onClick={() => picker.current?.click()} disabled={Boolean(reading)}>
               Choose the APC file
             </button>
+            <MyFilesPicker onPick={(files) => void take(files)} disabled={Boolean(reading)} />
             <span className="vyHint">or drop it here · PDF (or a photo of a page)</span>
           </div>
           {reading ? (
@@ -333,10 +354,6 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
             <span className="vyBarCount">
               {entries.filter((e) => e.include).length} of {entries.length} entries · {looking ? `finding ${looking} in our books…` : `${found} found in our books, ${withBook} with the book's own Gujarati`}
             </span>
-            <label className="anCheck">
-              <input type="checkbox" checked={nearby} onChange={(e) => setNearby(e.target.checked)} />
-              With 4 pages before and after
-            </label>
             <button type="button" className="vyGo" onClick={() => void exportPdf()} disabled={Boolean(exporting) || looking > 0 || !entries.some((e) => e.include)}>
               {exporting ? "Making the PDF…" : "Download the PDF"}
             </button>

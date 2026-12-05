@@ -1,4 +1,5 @@
 import Head from "next/head";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
@@ -12,6 +13,8 @@ import { AnuvaadApc } from "@/components/AnuvaadApc";
 import { AnuvaadBoxText } from "@/components/AnuvaadBoxText";
 import { type BoxRow, parseBoxPages } from "@/lib/anuvaad/box";
 import { addImagePage, fileType, readStream, saveBlob } from "@/lib/anuvaad/browser";
+import { MyFilesPicker } from "@/components/MyFilesPicker";
+import { keepUploads } from "@/lib/user-files-browser";
 import { toJpeg } from "@/components/PhotoText";
 import type { LocatedPassage } from "@/lib/anuvaad/locate";
 import type { BookText } from "@/lib/anuvaad/book-text";
@@ -179,7 +182,7 @@ function NearbyPages({ place, first, last }: { place: LocatedPassage; first: num
     try {
       const res = await fetch(`/api/anuvaad/located-pdf?granth=${encodeURIComponent(place.granthKey)}&from=${first}&to=${last}`);
       if (!res.ok) throw new Error();
-      saveBlob(await res.blob(), `${place.granthName} p${first}-${last}.pdf`.replace(/[\\/:*?"<>|]+/g, " "));
+      saveBlob(await res.blob(), `${place.granthName} p${first}-${last}.pdf`.replace(/[\\/:*?"<>|]+/g, " "), "parts");
       setState("done");
     } catch {
       setState("error");
@@ -315,6 +318,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
   const updateRow = (key: number, change: Partial<Row>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
   async function addFiles(files: FileList | File[]) {
+    void keepUploads(Array.from(files));
     const batch = nextBatch.current;
     const fresh: Upload[] = [];
     for (const file of Array.from(files)) {
@@ -689,6 +693,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
             <button type="button" className="vyLink" onClick={() => picker.current?.click()} disabled={reading}>
               Choose files
             </button>
+            <MyFilesPicker multiple onPick={(files) => void addFiles(files)} disabled={reading} />
             <span className="vyHint">or drop them here · PDF, JPG, PNG</span>
           </div>
 
@@ -1013,6 +1018,10 @@ export default function AnuvaadPage() {
                   <strong>APC files</strong>
                   <span>Gitarth Ganga code files. Each entry&apos;s granth, adhyay and text are kept, found in our books and printed with the book&apos;s own pages.</span>
                 </button>
+                <Link className="exChoice" href="/files">
+                  <strong>My files</strong>
+                  <span>Files uploaded with this login on any device, the parts cut and the finished files — kept 28 days.</span>
+                </Link>
                 <button type="button" className="exChoice" onClick={() => choose("words")}>
                   <strong>Saved words</strong>
                   <span>Maharaj Saheb&apos;s Gujarati for the words of the box files. Add words from a box and its anuvaad, or correct them.</span>
