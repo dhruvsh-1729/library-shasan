@@ -306,8 +306,8 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
           <h1 className="exQuestion">Which APC file?</h1>
           <p className="vyLabel">
             <span>
-              A Gitarth Ganga code file (APC). For each (क्र.) entry only the granth, the adhyay and the śāstra text are kept; it is found in our books and printed with
-              the book&apos;s own pages (and the Shrirang Library Gujarati — the book&apos;s printed translation — where it has one).
+              A Gitarth Ganga code file (APC). Each (क्र.) entry is found in our books; the PDF gives its library pages (two before and two after) with our text
+              underlined, a new anuvaad where the book has no Gujarati of it, and a report of every kram.
             </span>
           </p>
           <div
@@ -362,8 +362,8 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
           {exportError ? <p className="exError" role="alert">{exportError}</p> : null}
           {saved && !exportError ? <p className="anSaved" role="status">{saved}</p> : null}
           <p className="anNote">
-            From <strong>{file?.name}</strong>. The text is the file&apos;s own, the Gujarati is the book&apos;s own. Check each entry&apos;s text and untick any to leave out. The PDF gives each entry,
-            then the page(s) of our book it is on.
+            From <strong>{file?.name}</strong>. The text is the file&apos;s own, the Gujarati is the book&apos;s own. Check each entry&apos;s text and untick any to leave out. The PDF starts with a report,
+            then for each kram the library pages with our text underlined (and a new anuvaad below where the book has no Gujarati).
           </p>
           {entries.map((e) => (
             <article key={e.key} className={`vyCard anRow${e.include ? "" : " isOff"}`}>

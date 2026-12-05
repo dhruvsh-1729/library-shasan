@@ -706,3 +706,8 @@
     margin-left: 0;
   }
 }
+
+a.exChoice {
+  color: inherit;
+  text-decoration: none;
+}
