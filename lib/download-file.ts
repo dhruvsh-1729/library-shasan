@@ -6,7 +6,11 @@ export function fileSafe(value: string) {
     .slice(0, 110) || "download";
 }
 
-export function downloadBlob(blob: Blob, filename: string) {
+import { type Category, keepFile } from "@/lib/user-files-browser";
+
+/** Saves to this device; with `keep`, a copy also goes to My files (Ready) under that kind. */
+export function downloadBlob(blob: Blob, filename: string, keep?: Category) {
+  if (keep) void keepFile(blob, filename, "ready", keep);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

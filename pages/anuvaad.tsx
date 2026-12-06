@@ -14,7 +14,7 @@ import { AnuvaadBoxText } from "@/components/AnuvaadBoxText";
 import { type BoxRow, parseBoxPages } from "@/lib/anuvaad/box";
 import { addImagePage, fileType, readStream, saveBlob } from "@/lib/anuvaad/browser";
 import { MyFilesPicker } from "@/components/MyFilesPicker";
-import { keepUploads } from "@/lib/user-files-browser";
+import { keepFile, keepUploads } from "@/lib/user-files-browser";
 import { toJpeg } from "@/components/PhotoText";
 import type { LocatedPassage } from "@/lib/anuvaad/locate";
 import type { BookText } from "@/lib/anuvaad/book-text";
@@ -182,7 +182,7 @@ function NearbyPages({ place, first, last }: { place: LocatedPassage; first: num
     try {
       const res = await fetch(`/api/anuvaad/located-pdf?granth=${encodeURIComponent(place.granthKey)}&from=${first}&to=${last}`);
       if (!res.ok) throw new Error();
-      saveBlob(await res.blob(), `${place.granthName} p${first}-${last}.pdf`.replace(/[\\/:*?"<>|]+/g, " "), "parts");
+      saveBlob(await res.blob(), `${place.granthName} p${first}-${last}.pdf`.replace(/[\\/:*?"<>|]+/g, " "), "parts", "anuvaad");
       setState("done");
     } catch {
       setState("error");
@@ -275,7 +275,7 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
   const [view, setView] = useState<"upload" | "rows" | "results">("upload");
   const [reading, setReading] = useState(false);
   const [translating, setTranslating] = useState(false);
-  const [exporting, setExporting] = useState<"" | "download" | "print">("");
+  const [exporting, setExporting] = useState<"" | "download" | "print" | "box">("");
   const [exportError, setExportError] = useState("");
   const [withPages, setWithPages] = useState(true);
   // Maharaj Saheb, 25 Nov 2026: "we want only the granth's anuvaad, not the AI's — make it in that option"
@@ -583,13 +583,68 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
       const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
       const vishays = [...new Set(done.map((r) => r.vishay).filter(Boolean))];
       const name = `${vishays.length ? `${vishays.map((v) => v.split(/\s/)[0]).join(", ")} ` : ""}${from === "book" ? "granth anuvaad" : "anuvaad"}.pdf`;
-      if (tab) tab.location.href = URL.createObjectURL(blob);
-      else saveBlob(blob, name);
+      if (tab) {
+        tab.location.href = URL.createObjectURL(blob);
+        void keepFile(blob, name, "ready", "anuvaad");
+      } else saveBlob(blob, name, "ready", "anuvaad");
       const { PDFDocument } = await import("pdf-lib");
       const count = (await PDFDocument.load(bytes)).getPageCount();
       setSaved(tab ? `Opened in a new tab (${count} pages) — print it from there.` : `Saved “${name}” to your downloads (${count} pages${used.length ? ", box scans first" : ""}).`);
     } catch (error) {
       tab?.close();
+      setExportError(error instanceof Error ? error.message : "The PDF could not be made.");
+    } finally {
+      setExporting("");
+    }
+  }
+
+  /**
+   * Sahebji, 6 Dec 2026: the anuvaad "in box format", to print and review —
+   * the box table (Sr | V.T | Granth | ShastraPath) with the Gujarati in its
+   * own column and the library granth's page in Rem.
+   */
+  async function makeBoxPdf() {
+    const done = rows.filter((r) => r.include && r.status === "done" && r.markup);
+    if (!done.length || exporting) return;
+    setExporting("box");
+    setExportError("");
+    setSaved("");
+    try {
+      const vishays = [...new Set(done.map((r) => r.vishay).filter(Boolean))];
+      const res = await fetch("/api/anuvaad/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          layout: "box",
+          title: vishays.join(", ") || "ગુજરાતી અનુવાદ",
+          rows: done.map((r) => {
+            const source = sourceOf(r);
+            const fromBook = (source === "both" || source === "book") && r.place && r.book;
+            return {
+              sr: r.sr,
+              vt: r.vt,
+              granth: r.granth,
+              shastraPath: r.shastraPath,
+              vishay: r.vishay,
+              place: r.place
+                ? { granthName: r.place.granthName, bookNumber: r.place.bookNumber ?? "", page: r.place.page, printedPage: r.place.printedPage, pages: r.place.pages.map((p) => ({ page: p.page, printedPage: p.printedPage })) }
+                : null,
+              bookPages: fromBook ? r.book!.pages : null,
+              bookMarkup: fromBook ? withoutHeads(r.markup) : "",
+              aiMarkup: fromBook ? (source === "both" && r.aiMarkup ? withoutHeads(r.aiMarkup) : "") : withoutHeads(r.markup),
+            };
+          }),
+        }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || `The PDF could not be made (${res.status}).`);
+      }
+      const blob = await res.blob();
+      const name = `${vishays.length ? `${vishays.map((v) => v.split(/\s/)[0]).join(", ")} ` : ""}anuvaad (box format).pdf`;
+      saveBlob(blob, name, "ready", "anuvaad");
+      setSaved(`Saved “${name}” to your downloads and to My files.`);
+    } catch (error) {
       setExportError(error instanceof Error ? error.message : "The PDF could not be made.");
     } finally {
       setExporting("");
@@ -881,6 +936,9 @@ function BoxFlow({ onBack }: { onBack: () => void }) {
             </button>
             <button type="button" className="vyGo" onClick={() => makePdf("download")} disabled={Boolean(exporting) || !translated.some((r) => r.include)}>
               {exporting === "download" ? "Making the PDF…" : "Export PDF"}
+            </button>
+            <button type="button" className="exSecondary" title="The box table with the Gujarati beside each passage and the granth page in Rem" onClick={() => makeBoxPdf()} disabled={Boolean(exporting) || !translated.some((r) => r.include)}>
+              {exporting === "box" ? "Making…" : "Box format PDF"}
             </button>
           </div>
           {exportError ? <p className="exError" role="alert">{exportError}</p> : null}

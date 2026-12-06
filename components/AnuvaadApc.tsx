@@ -276,7 +276,7 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
       for (const page of await out.copyPages(body, body.getPageIndices())) out.addPage(page);
       const bytes = await out.save();
       const name = `${title} - granth pages.pdf`;
-      saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), name);
+      saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), name, "ready", "apc");
       const cut = outcomes.filter((o) => o.foundIn).length;
       setSaved(`Saved “${name}” to your downloads and to My files › Ready (${chosen.length} kram, ${cut} with their library pages, ${out.getPageCount()} pages).`);
     } catch (error) {

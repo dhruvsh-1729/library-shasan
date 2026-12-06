@@ -122,7 +122,7 @@ function streamFile(res: NextApiResponse, filePath: string, filename: string, cl
   createReadStream(filePath).pipe(res);
 }
 
-async function handler(req: NextApiRequest, res: NextApiResponse) {
+async function handler(req: NextApiRequest, res: NextApiResponse, user: { id: string }) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed" });
@@ -247,6 +247,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         contentType: asPdf ? "application/pdf" : "text/csv",
         title: `${queries.join(", ")} page and line list`,
         recipientClientKey,
+        keepFor: { userId: user.id, category: "search" },
       });
       await rm(workDir, { recursive: true, force: true });
       workDir = null;

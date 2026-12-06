@@ -347,7 +347,7 @@ export function AnuvaadPages({ onBack }: { onBack: () => void }) {
       const base = sourceName.replace(/\.[a-z0-9]+$/i, "").replace(/[\\/:*?"<>|]+/g, " ").trim() || "pages";
       const which = source.kind === "pdf" ? ` p${describePages(done.map((i) => i.n)).replace(/, /g, "_")}` : "";
       const name = `${base}${which} anuvaad.pdf`;
-      saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), name);
+      saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), name, "ready", "pages");
       setSaved(`Saved “${name}” to your downloads (${plural(done.length, "page")} translated${withOriginal ? ", each after its original page" : ""}).`);
     } catch (error) {
       setExportError(error instanceof Error ? error.message : "The PDF could not be made.");

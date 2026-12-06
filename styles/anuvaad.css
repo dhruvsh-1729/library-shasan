@@ -678,6 +678,32 @@
   margin-left: auto;
 }
 
+/* History: a day heading over that day's files; the kind of file first */
+.mfList li.mfDay {
+  min-height: 0;
+  margin-top: 6px;
+  padding: 0 2px;
+  border: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted-foreground);
+}
+
+.mfKind {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--lt-cobalt-wash);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.mfKinds .anChip[aria-pressed="true"] {
+  border-color: var(--lt-cobalt);
+  background: var(--lt-cobalt-wash);
+  font-weight: 650;
+}
+
 .mfUse {
   min-height: 40px;
   padding: 6px 16px;

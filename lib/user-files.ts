@@ -26,6 +26,24 @@ export const FOLDERS = ["upload", "parts", "ready"] as const;
 export type Folder = (typeof FOLDERS)[number];
 export const isFolder = (v: unknown): v is Folder => typeof v === "string" && (FOLDERS as readonly string[]).includes(v);
 
+// Which part of the site made a file (Dhruv, 6 Dec 2026: every file made on
+// the site is kept and listed in History by date, sorted into its kind).
+export const CATEGORIES = ["upload", "anuvaad", "apc", "pages", "box-text", "vyutpatti", "extractor", "search", "other"] as const;
+export type Category = (typeof CATEGORIES)[number];
+export const isCategory = (v: unknown): v is Category => typeof v === "string" && (CATEGORIES as readonly string[]).includes(v);
+
+/** A category for a file kept before categories were stored, from its folder and name. */
+export function guessCategory(folder: string, name: string): Category {
+  if (folder === "upload") return "upload";
+  const n = name.toLowerCase();
+  if (/apc|granth pages/.test(n)) return "apc";
+  if (/vyutpatti/.test(n)) return "vyutpatti";
+  if (/box text/.test(n)) return "box-text";
+  if (/anuvaad/.test(n)) return "anuvaad";
+  if (folder === "parts") return "anuvaad"; // book pages cut on the Anuvaad page
+  return "other";
+}
+
 /** What the browser sees of a file: never its storage address. */
 export type UserFile = {
   id: string;
@@ -37,6 +55,7 @@ export type UserFile = {
   expiresAt: string;
   /** For parts and ready files: the uploaded file they were made from, when known. */
   sourceId: string | null;
+  category: Category;
 };
 
 let ut: UTApi | null = null;
@@ -61,6 +80,9 @@ function ensureTable() {
       expires_at TEXT NOT NULL
     )`);
     await db.execute("CREATE INDEX IF NOT EXISTS user_files_user ON user_files (user_id, expires_at)");
+    // added 6 Dec 2026; a table made before then gets the column once
+    const cols = await db.execute("PRAGMA table_info(user_files)");
+    if (!cols.rows.some((c) => String(c.name) === "category")) await db.execute("ALTER TABLE user_files ADD COLUMN category TEXT");
   })().catch((error) => {
     ready = null;
     throw error;
@@ -80,6 +102,7 @@ function toFile(row: Record<string, unknown>): UserFile {
     createdAt: String(row.created_at),
     expiresAt: String(row.expires_at),
     sourceId: row.source_id ? String(row.source_id) : null,
+    category: isCategory(row.category) ? row.category : guessCategory(String(row.folder), String(row.name)),
   };
 }
 
@@ -88,7 +111,7 @@ export async function listFiles(userId: string, folder?: Folder): Promise<UserFi
   await ensureTable();
   void sweepExpired();
   const r = await getTursoClient().execute({
-    sql: `SELECT id, folder, name, type, size, created_at, expires_at, source_id FROM user_files
+    sql: `SELECT id, folder, name, type, size, created_at, expires_at, source_id, category FROM user_files
           WHERE user_id = ? AND expires_at > ? ${folder ? "AND folder = ?" : ""} ORDER BY created_at DESC LIMIT 500`,
     args: folder ? [userId, now(), folder] : [userId, now()],
   });
@@ -96,7 +119,7 @@ export async function listFiles(userId: string, folder?: Folder): Promise<UserFi
 }
 
 /** Keeps a file for the account for 28 days. */
-export async function addFile(userId: string, input: { folder: Folder; name: string; type: string; bytes: Uint8Array; sourceId?: string | null }): Promise<UserFile> {
+export async function addFile(userId: string, input: { folder: Folder; name: string; type: string; bytes: Uint8Array; sourceId?: string | null; category?: Category | null }): Promise<UserFile> {
   await ensureTable();
   const name = input.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim().slice(0, 200) || "file";
   const up = await utapi().uploadFiles(new File([input.bytes as BlobPart], name, { type: input.type || "application/octet-stream" }));
@@ -112,12 +135,13 @@ export async function addFile(userId: string, input: { folder: Folder; name: str
     createdAt: created.toISOString(),
     expiresAt: expires.toISOString(),
     sourceId: input.sourceId ?? null,
+    category: input.category ?? guessCategory(input.folder, name),
   };
   try {
     await getTursoClient().execute({
-      sql: `INSERT INTO user_files (id, user_id, folder, name, type, size, ut_key, ut_url, source_id, created_at, expires_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [file.id, userId, file.folder, file.name, file.type, file.size, up.data.key, up.data.ufsUrl ?? up.data.url, file.sourceId, file.createdAt, file.expiresAt],
+      sql: `INSERT INTO user_files (id, user_id, folder, name, type, size, ut_key, ut_url, source_id, created_at, expires_at, category)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [file.id, userId, file.folder, file.name, file.type, file.size, up.data.key, up.data.ufsUrl ?? up.data.url, file.sourceId, file.createdAt, file.expiresAt, file.category],
     });
   } catch (error) {
     await utapi().deleteFiles(up.data.key).catch(() => undefined);

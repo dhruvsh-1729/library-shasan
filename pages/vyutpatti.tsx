@@ -10,6 +10,7 @@ import { type ReaderLine, type TableRow, rowEntry, splitShastraPath } from "@/li
 import type { VyutpattiResult } from "@/lib/vyutpatti/pipeline";
 import { needsDevanagari, toDevanagari } from "@/lib/to-devanagari";
 import { AppNav } from "@/components/AppNav";
+import { keepFile } from "@/lib/user-files-browser";
 import { PhotoTextButton } from "@/components/PhotoText";
 import { AI_ENABLED } from "@/lib/vyutpatti/llm";
 
@@ -118,7 +119,9 @@ function koshPagesOf(result: VyutpattiResult | undefined): KoshPage[] {
 
 const pageLabel = (p: Pick<KoshPage, "printedPage" | "page">) => (p.printedPage ? `p. ${p.printedPage}` : `PDF ${p.page}`);
 
+/** Saves to this device and keeps a copy in My files (Ready, Vyutpatti). */
 function saveBlob(blob: Blob, name: string) {
+  void keepFile(blob, name, "ready", "vyutpatti");
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

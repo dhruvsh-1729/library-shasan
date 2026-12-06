@@ -1,15 +1,15 @@
 // Browser helpers shared by the two Anuvaad flows (box files, any PDF pages).
 
 import type { PDFDocument } from "pdf-lib";
-import { type Folder, keepFile } from "@/lib/user-files-browser";
+import { type Category, type Folder, keepFile } from "@/lib/user-files-browser";
 
 /**
  * Saves a finished file to this device's downloads, and keeps a copy in My
  * files ("Ready" unless said) so it can be had from any device signed in with
  * the same login for 28 days.
  */
-export function saveBlob(blob: Blob, name: string, folder: Folder = "ready") {
-  void keepFile(blob, name, folder);
+export function saveBlob(blob: Blob, name: string, folder: Folder = "ready", category?: Category) {
+  void keepFile(blob, name, folder, category);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

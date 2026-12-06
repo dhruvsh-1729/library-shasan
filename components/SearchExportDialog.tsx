@@ -341,7 +341,7 @@ export function SearchExportDialog({
       const rowCount = res.headers.get(listPdf ? "X-Library-Wordlist-Rows" : "X-Library-Csv-Rows");
       const rowsTruncated =
         res.headers.get(listPdf ? "X-Library-Wordlist-Truncated" : "X-Library-Csv-Truncated") === "1";
-      downloadBlob(blob, fileName || filenameFromResponse(res, `granth_search${EXPORT_INFO[format].ext}`));
+      downloadBlob(blob, fileName || filenameFromResponse(res, `granth_search${EXPORT_INFO[format].ext}`), "search");
       setDeliveryFormat(null);
       const cutOff = rowsTruncated ? `, cut off at the ${preview.max_csv_rows} row limit` : "";
       setNotice(

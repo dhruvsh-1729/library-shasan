@@ -5,11 +5,16 @@ import type { GetServerSideProps } from "next";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth-options";
 import { AppNav } from "@/components/AppNav";
-import { CHANGED, type Folder, type MyFile, daysLeft, deleteMyFile, keepFile, listMyFiles, sizeText } from "@/lib/user-files-browser";
+import { CATEGORY_LABELS, CHANGED, type Category, type Folder, type MyFile, daysLeft, deleteMyFile, keepFile, listMyFiles, sizeText } from "@/lib/user-files-browser";
 
 // My files (Pooja ben for Maharaj Saheb, 2 Dec 2026): what this login has
 // uploaded on any device, the pages cut while working, and the finished files
 // gathered in one place to print. Everything is kept 28 days, then deleted.
+// History (Dhruv, 6 Dec 2026): every file this login uploaded or made
+// anywhere on the site, newest first, by day, each marked with the part of
+// the site that made it. Only the account's own files are ever listed.
+
+type Tab = Folder | "history";
 
 const FOLDERS: Array<{ key: Folder; label: string; hint: string }> = [
   { key: "upload", label: "Uploaded", hint: "Box files, APC files and PDFs chosen on any of your devices. Use them in Anuvaad; they are not downloaded." },
@@ -17,12 +22,25 @@ const FOLDERS: Array<{ key: Folder; label: string; hint: string }> = [
   { key: "ready", label: "Ready", hint: "Finished anuvaad and granth-page files, to download and print." },
 ];
 
+/** "Today", "Yesterday", or the date, for the History list. */
+function dayOf(iso: string) {
+  const d = new Date(iso);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(d)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+const FOLDER_LABEL: Record<Folder, string> = { upload: "Uploaded", parts: "Parts", ready: "Ready" };
+
 function when(iso: string) {
   return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 export default function FilesPage() {
-  const [folder, setFolder] = useState<Folder>("upload");
+  const [folder, setFolder] = useState<Tab>("history");
+  const [kind, setKind] = useState<Category | "all">("all");
   const [files, setFiles] = useState<MyFile[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -53,7 +71,7 @@ export default function FilesPage() {
     let failed = 0;
     for (const [i, f] of Array.from(list).entries()) {
       setBusy(`Uploading ${i + 1} of ${list.length}: ${f.name}…`);
-      if (!(await keepFile(f, f.name, "upload"))) failed += 1;
+      if (!(await keepFile(f, f.name, "upload", "upload"))) failed += 1;
     }
     setBusy("");
     setError(failed ? `${failed} file(s) could not be uploaded (PDF, JPG or PNG up to 64 MB).` : "");
@@ -85,8 +103,14 @@ export default function FilesPage() {
     setBusy("");
   }
 
-  const shown = (files ?? []).filter((f) => f.folder === folder);
-  const current = FOLDERS.find((x) => x.key === folder)!;
+  const history = folder === "history";
+  const kinds = [...new Set((files ?? []).map((f) => f.category))];
+  const shown = (files ?? [])
+    .filter((f) => (history ? kind === "all" || f.category === kind : f.folder === folder))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const hint = history
+    ? "Every file you uploaded or made on the site (anuvaad, APC, granth pages, vyutpatti, search exports), newest first. Only you can see these."
+    : FOLDERS.find((x) => x.key === folder)!.hint;
 
   return (
     <>
@@ -104,13 +128,30 @@ export default function FilesPage() {
               Files here are on every device where you sign in with this login, for 28 days. After that they are deleted by themselves.
             </p>
             <div className="mfTabs" role="tablist">
+              <button type="button" role="tab" aria-selected={history} className={`anChip${history ? " isOn" : ""}`} onClick={() => setFolder("history")}>
+                History {files ? `(${files.length})` : ""}
+              </button>
               {FOLDERS.map((x) => (
                 <button key={x.key} type="button" role="tab" aria-selected={folder === x.key} className={`anChip${folder === x.key ? " isOn" : ""}`} onClick={() => setFolder(x.key)}>
                   {x.label} {files ? `(${files.filter((f) => f.folder === x.key).length})` : ""}
                 </button>
               ))}
             </div>
-            <p className="vyHint">{current.hint}</p>
+            <p className="vyHint">{hint}</p>
+            {history && kinds.length > 1 ? (
+              <div className="mfTabs mfKinds" role="group" aria-label="Kind of file">
+                <button type="button" className={`anChip${kind === "all" ? " isOn" : ""}`} aria-pressed={kind === "all"} onClick={() => setKind("all")}>
+                  All
+                </button>
+                {(Object.keys(CATEGORY_LABELS) as Category[])
+                  .filter((c) => kinds.includes(c))
+                  .map((c) => (
+                    <button key={c} type="button" className={`anChip${kind === c ? " isOn" : ""}`} aria-pressed={kind === c} onClick={() => setKind(c)}>
+                      {CATEGORY_LABELS[c]} ({(files ?? []).filter((f) => f.category === c).length})
+                    </button>
+                  ))}
+              </div>
+            ) : null}
             {folder === "upload" ? (
               <label className="vyGo mfUpload">
                 Upload files
@@ -123,10 +164,23 @@ export default function FilesPage() {
             {files && !shown.length ? <p className="vyHint">Nothing here yet.</p> : null}
             {shown.length ? (
               <ul className="mfList">
-                {shown.map((f) => (
+                {shown.flatMap((f, i) => [
+                  ...(history && (i === 0 || dayOf(shown[i - 1].createdAt) !== dayOf(f.createdAt))
+                    ? [
+                        <li key={`day-${f.id}`} className="mfDay" role="presentation">
+                          {dayOf(f.createdAt)}
+                        </li>,
+                      ]
+                    : []),
                   <li key={f.id}>
                     <span className="mfName">{f.name}</span>
                     <span className="mfMeta">
+                      {history ? (
+                        <>
+                          <span className="mfKind">{CATEGORY_LABELS[f.category] ?? "Other"}</span>
+                          {f.category !== "upload" ? ` ${FOLDER_LABEL[f.folder]} · ` : " · "}
+                        </>
+                      ) : null}
                       {sizeText(f.size)} · {when(f.createdAt)} · {daysLeft(f)} days left
                     </span>
                     <span className="mfActions">
@@ -143,8 +197,8 @@ export default function FilesPage() {
                         Remove
                       </button>
                     </span>
-                  </li>
-                ))}
+                  </li>,
+                ])}
               </ul>
             ) : null}
           </section>

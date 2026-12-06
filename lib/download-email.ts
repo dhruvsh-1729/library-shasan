@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import nodemailer from "nodemailer";
 import { getSupabaseAdmin } from "@/lib/supabase-server";
+import { addFile } from "@/lib/user-files";
 
 export const MAX_EMAIL_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 const RECIPIENT_COOKIE = "download_email_client";
@@ -293,9 +294,18 @@ export async function sendDownloadEmail(options: {
   contentType: string;
   title: string;
   recipientClientKey?: string;
+  /** The account that made the file: a copy goes to its My files (Ready) under this kind. */
+  keepFor?: { userId: string; category: "search" | "extractor" };
 }) {
   const to = normalizeDownloadEmail(options.to);
   const size = await assertEmailAttachmentSize(options.filePath);
+  if (options.keepFor) {
+    const { userId, category } = options.keepFor;
+    // best effort: the email still goes if the copy cannot be kept
+    await readFile(options.filePath)
+      .then((bytes) => addFile(userId, { folder: "ready", name: options.filename, type: options.contentType, bytes: new Uint8Array(bytes), category }))
+      .catch((error) => console.error("keeping emailed file failed:", error instanceof Error ? error.message : error));
+  }
   const sentViaApi = await sendViaMailerooApi({ ...options, to });
   if (!sentViaApi) await sendViaSmtp({ ...options, to });
 

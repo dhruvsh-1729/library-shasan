@@ -1018,7 +1018,7 @@ export default function SearchPage() {
       }
       const blob = await res.blob();
       const fallbackName = `${fileSafe(downloadPreview.title)}_${fileSafe(downloadPreview.queries.join("_"))}${EXPORT_INFO[format].ext}`;
-      downloadBlob(blob, fileName || filenameFromResponse(res, fallbackName));
+      downloadBlob(blob, fileName || filenameFromResponse(res, fallbackName), "search");
       setDeliveryFormat(null);
       setDownloadPreview(null);
     } catch (e) {

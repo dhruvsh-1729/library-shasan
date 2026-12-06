@@ -21,6 +21,9 @@ import { parseAnuvaad } from "@/lib/anuvaad/markup";
 const [input, output, ...rest] = process.argv.slice(2);
 const vtAt = rest.indexOf("--vt");
 const vt = vtAt >= 0 ? rest[vtAt + 1] : "";
+// --part k/n: only every n-th chosen row from the k-th (0-based), to run a long box in several processes
+const partAt = rest.indexOf("--part");
+const [partK, partN] = partAt >= 0 ? rest[partAt + 1].split("/").map(Number) : [0, 1];
 const PARALLEL = 3;
 
 const lettersOf = (t: string) => t.replace(/[^ऀ-ॿ]/g, "");
@@ -43,10 +46,13 @@ async function main() {
   if (!box) throw new Error("no box text layer");
   const parsed = parseBoxPages(box.pages.map((markdown, i) => ({ page: i + 1, markdown })));
   const all = parsed.rows.map((r) => ({ ...r, vishay: r.vishay || parsed.vishay }));
-  const rows = all.filter((r) => r.shastraPath.trim() && (!vt || r.vt.trim() === vt));
+  const rows = all.filter((r) => r.shastraPath.trim() && (!vt || r.vt.trim() === vt)).filter((_, i) => i % partN === partK);
   console.error(`${input}: ${all.length} rows, ${rows.length} chosen${vt ? ` (V.T ${vt})` : ""}`);
 
   const sections: Array<AnuvaadPdfSection | null> = rows.map(() => null);
+  // every row's pieces, so the PDF can be laid out again (box table) without new calls
+  const saved: unknown[] = rows.map(() => null);
+  const saveRows = () => writeFileSync(`${output}.rows.json`, JSON.stringify({ input, vishay: parsed.vishay, rows: saved }, null, 1));
   const report: string[] = [];
   const queue = rows.map((r, i) => i);
   await Promise.all(
@@ -73,6 +79,14 @@ async function main() {
         });
         const aiMarkup = ai ? `(નવો અનુવાદ${row.granth ? `: ${row.granth}` : ""})\n${ai.markup}` : "";
         const caption = row.sr ? `Sr. ${row.sr}` : "";
+        saved[i] = {
+          sr: row.sr, vt: row.vt, granth: row.granth, shastraPath: row.shastraPath, vishay: row.vishay, pubRem: row.pubRem, inRem: row.inRem,
+          place: place ? { granthName: place.granthName, bookNumber: place.bookNumber ?? "", page: place.page, printedPage: place.printedPage, pages: place.pages.map((p) => ({ page: p.page, printedPage: p.printedPage })) } : null,
+          bookPages: book?.pages ?? null,
+          bookMarkup: place && book ? withoutHeads(bookMarkup(place, book)) : "",
+          aiMarkup: aiMarkup ? withoutHeads(aiMarkup) : "",
+        };
+        saveRows();
         if (place && book) {
           sections[i] = { caption, blocks: parseAnuvaad(withoutHeads(bookMarkup(place, book))), ...(aiMarkup ? { aside: parseAnuvaad(withoutHeads(aiMarkup)) } : {}) };
         } else if (aiMarkup) {

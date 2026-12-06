@@ -22,6 +22,7 @@ import {
 } from "@/lib/extract-plan";
 import { prepareRow, rankRows } from "@/lib/granth-name-search";
 import { AppNav } from "@/components/AppNav";
+import { keepFile } from "@/lib/user-files-browser";
 
 type Mode = "gathas" | "pages";
 type Recent = {
@@ -808,6 +809,8 @@ function ExportSheet({
       const a = document.createElement("a");
       a.href = url;
       a.download = `${title.replace(/[\\/:*?"<>|]+/g, "_") || "granth_pages"}.pdf`;
+      // a copy in My files (Ready), listed in History under Granth pages
+      void keepFile(blob, a.download, "ready", "extractor");
       document.body.appendChild(a);
       a.click();
       a.remove();

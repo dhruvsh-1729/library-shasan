@@ -102,12 +102,12 @@ export function AnuvaadBoxText({ onBack }: { onBack: () => void }) {
         });
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The PDF could not be made.");
         const name = boxTextFileName(chosen, "pdf");
-        saveBlob(await res.blob(), name);
+        saveBlob(await res.blob(), name, "ready", "box-text");
         setSaved(`Saved “${name}”.`);
       } else if (kind === "word") {
         const bytes = docxTable(exportRows(), BOX_TEXT_WIDTHS);
         const name = boxTextFileName(chosen, "docx");
-        saveBlob(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), name);
+        saveBlob(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), name, "ready", "box-text");
         setSaved(`Saved “${name}”.`);
       } else {
         const XLSX = await import("xlsx");
@@ -118,7 +118,7 @@ export function AnuvaadBoxText({ onBack }: { onBack: () => void }) {
         XLSX.utils.book_append_sheet(book, sheet, "Box text");
         const out = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
         const name = boxTextFileName(chosen, "xlsx");
-        saveBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name);
+        saveBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name, "ready", "box-text");
         setSaved(`Saved “${name}”.`);
       }
     } catch (e) {
