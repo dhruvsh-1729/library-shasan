@@ -36,12 +36,20 @@ export type ApcPagesInput = {
   gujarati?: string;
   /** "Kr. 5": put in the stamp at each page's foot. */
   label?: string;
+  /** Pages before and after (APC: 2; box files, 9 Dec 2026: "+3 -3 pages"). */
+  around?: number;
+  /**
+   * Give the pages only when the text is found on them to underline (box
+   * files: a one-line passage can match a quotation of it in another part of
+   * the book, 11.16.1 Sr 38, stabak 1 for stabak 10).
+   */
+  onlyIfMarked?: boolean;
 };
 
 /** The pages to print for an entry: ±2 round its page, stretched to the book's Gujarati pages. */
-export function apcPageRange(page: number, bookPages: number[] = [], total = 0) {
-  let from = Math.max(1, page - APC_AROUND);
-  let to = page + APC_AROUND;
+export function apcPageRange(page: number, bookPages: number[] = [], total = 0, around = APC_AROUND) {
+  let from = Math.max(1, page - around);
+  let to = page + around;
   for (const p of bookPages) {
     from = Math.min(from, Math.max(1, p));
     to = Math.max(to, p);
@@ -178,11 +186,15 @@ export async function appendApcEntryPages(out: PDFDocument, input: ApcPagesInput
   const described = describeGranth(catalog, input.granthKey);
   if (!described?.pdfUrl) return [];
   const total = catalog.entries.find((e) => e.granth_key === input.granthKey)?.page_count ?? 0;
-  const wanted = apcPageRange(input.page, input.bookPages, total);
+  const wanted = apcPageRange(input.page, input.bookPages, total, input.around);
   const before = out.getPageCount();
   const { pages: added } = await appendRemotePages(out, described.pdfUrl, wanted);
   const kept = wanted.filter((p) => p >= 1).slice(0, added);
   const marks = await marksFor(input, kept).catch(() => new Map() as PageMarks);
+  if (input.onlyIfMarked && ![...marks.values()].some((boxes) => boxes.length)) {
+    for (let i = out.getPageCount() - 1; i >= before; i -= 1) out.removePage(i);
+    return [];
+  }
   const labels = await stampLabels(input.granthKey, kept).catch(() => new Map<number, string>());
   const pages = out.getPages().slice(before);
   pages.forEach((page, i) => {

@@ -81,7 +81,7 @@ type Candidate = { id: number; granthKey: string; page: number };
 // गाथा 42") names the book; a granth of ours with that name is searched first.
 
 /** Consonants only, m and n alike: "पंचाशक" and "Panchashak" both give "pncsk". */
-const skeleton = (text: string) =>
+export const skeleton = (text: string) =>
   foldName(text)
     .replace(/[aeiouh\s]/g, "")
     .replace(/m/g, "n")
