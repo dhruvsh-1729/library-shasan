@@ -7,16 +7,16 @@
 //   "जो भी हमारा पार्ट है वह पीडीएफ में कुछ हाईलाइट होना चाहिए, अंडरलाइन चलेगी"
 //
 // So: the page the text is on, two before and two after (and the book's
-// Gujarati pages when they fall further on), each printed line of the entry's
-// text underlined in red from our OCR's line boxes (Turso ocr_line_boxes), and
-// the lines of the book's Gujarati of it too. Server only.
+// Gujarati pages when they fall further on), the entry's own words underlined
+// in red from our OCR's line boxes (Turso ocr_line_boxes): the Sanskrit only
+// (lib/anuvaad/exact-marks). Server only.
 
 import { type PDFDocument, rgb } from "pdf-lib";
 import { describeGranth, getGranthCatalog } from "@/lib/granth-catalog";
 import { appendRemotePages } from "@/lib/pdf-remote-pages";
 import { stampLabels, stampPages } from "@/lib/pdf-stamp";
 import { getTursoClient } from "@/lib/turso";
-import { foldSanskrit, WORD_TOKEN_PATTERN } from "@/lib/sanskrit-fold.mjs";
+import { exactMarks, type PrintedPage } from "@/lib/anuvaad/exact-marks";
 import type { LineBox } from "@/lib/line-box-rings";
 
 /** Pages before and after the entry's page. */
@@ -32,8 +32,6 @@ export type ApcPagesInput = {
   bookPages?: number[];
   /** The entry's śāstra text. */
   passage: string;
-  /** The book's Gujarati of it (its main part), to underline as well. */
-  gujarati?: string;
   /** "Kr. 5": put in the stamp at each page's foot. */
   label?: string;
   /** Pages before and after (APC: 2; box files, 9 Dec 2026: "+3 -3 pages"). */
@@ -59,120 +57,34 @@ export function apcPageRange(page: number, bookPages: number[] = [], total = 0, 
   return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
 }
 
-const toDevanagari = (text: string) => text.replace(/[઀-૿]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x180));
-/** A line's letters only: folded, Gujarati read as Devanagari, without nasal marks, nukta, dandas, digits or spaces. */
-const letters = (text: string) =>
-  (foldSanskrit(toDevanagari(text)).match(WORD_TOKEN_PATTERN) ?? [])
-    .join("")
-    .replace(/[^ऄ-ह़ा-्ॐ-ॣ]/g, "")
-    .replace(/[ँंः़]/g, "");
-/** Its three-letter pieces (old Gujarati-Hindi spells a word several ways; pieces survive that, whole words do not). */
-const grams = (text: string) => {
-  const l = [...letters(text)];
-  const out = new Set<string>();
-  for (let i = 0; i + 3 <= l.length; i += 1) out.add(l.slice(i, i + 3).join(""));
-  return out;
-};
-
-/**
- * Which of a page's lines belong to the text: the runs of lines whose
- * three-letter pieces are mostly the text's. Each line scores its share of
- * pieces found in the text; the best-scoring runs of lines are the text (a
- * line that shares a few letters, between two that are the text, is kept
- * with them; a line of another passage that shares a word or two is not).
- */
-export function linesOfText(lines: string[], text: Set<string>) {
-  const value = lines.map((line) => {
-    const g = grams(line);
-    if (g.size < 4) return 0;
-    let hit = 0;
-    for (const x of g) if (text.has(x)) hit += 1;
-    return ((hit / g.size - 0.4) * Math.min(g.size, 40)) / 10;
-  });
-  const on = lines.map(() => false);
-  const segments: Array<{ from: number; to: number; sum: number }> = [];
-  // every run whose sum stays positive, scored (Kadane, keeping each run)
-  let from = 0;
-  let sum = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    if (sum <= 0) {
-      from = i;
-      sum = 0;
-    }
-    sum += value[i];
-    const last = segments[segments.length - 1];
-    if (sum > 0) {
-      if (last && last.from === from) {
-        if (sum > last.sum) Object.assign(last, { to: i, sum });
-      } else segments.push({ from, to: i, sum });
-    }
-  }
-  const best = Math.max(0, ...segments.map((g) => g.sum));
-  for (const g of segments) {
-    if (g.sum < Math.max(0.8, best * 0.3)) continue;
-    // trim lines at either end that are not the text
-    let a = g.from;
-    let b = g.to;
-    while (a < b && value[a] <= 0) a += 1;
-    while (b > a && value[b] <= 0) b -= 1;
-    for (let i = a; i <= b; i += 1) on[i] = true;
-  }
-  return on;
-}
-
 function textLines(content: string) {
   return content.split("\n").filter((l) => l.trim());
 }
 
 type PageMarks = Map<number, LineBox[]>;
 
-/** Line boxes to underline on each page: the passage on its page (and the next, when it runs on), the Gujarati on the book's pages. */
-async function marksFor(input: ApcPagesInput, pages: number[]): Promise<PageMarks> {
-  const out: PageMarks = new Map();
-  let rows;
-  try {
-    rows = (
-      await getTursoClient().execute({
-        sql: `SELECT b.page_number, b.boxes, p.content FROM ocr_line_boxes b
-              JOIN ocr_pages p ON p.granth_key = b.granth_key AND p.page_number = b.page_number
-              WHERE b.granth_key = ? AND b.page_number IN (${pages.map(() => "?").join(",")})`,
-        args: [input.granthKey, ...pages],
-      })
-    ).rows;
-  } catch {
-    return out;
-  }
-  const byPage = new Map(rows.map((r) => [Number(r.page_number), r]));
-  const passage = grams(input.passage);
-  const gujarati = input.gujarati ? grams(input.gujarati) : new Set<string>();
-
-  const mark = (page: number, words: Set<string>) => {
-    const row = byPage.get(page);
-    if (!row || !words.size) return [] as boolean[];
+/** The passage's words on these pages, and how much of the passage they are (0–1). */
+export async function passageOnPages(granthKey: string, pages: number[], passage: string): Promise<{ marks: PageMarks; share: number }> {
+  if (!pages.length) return { marks: new Map(), share: 0 };
+  const { rows } = await getTursoClient().execute({
+    sql: `SELECT b.page_number, b.boxes, p.content FROM ocr_line_boxes b
+          JOIN ocr_pages p ON p.granth_key = b.granth_key AND p.page_number = b.page_number
+          WHERE b.granth_key = ? AND b.page_number IN (${pages.map(() => "?").join(",")})
+          ORDER BY b.page_number`,
+    args: [granthKey, ...pages],
+  });
+  const printed: PrintedPage[] = [];
+  for (const row of rows) {
     let boxes: LineBox[];
     try {
       boxes = JSON.parse(String(row.boxes));
     } catch {
-      return [];
+      continue;
     }
     const lines = textLines(String(row.content ?? ""));
-    if (lines.length !== boxes.length) return [];
-    const on = linesOfText(lines, words);
-    const kept = out.get(page) ?? [];
-    on.forEach((yes, i) => {
-      const [l, t, r, b] = boxes[i];
-      if (yes && r > l && b > t && b - t < 0.12) kept.push(boxes[i]);
-    });
-    out.set(page, kept);
-    return on;
-  };
-
-  const on = mark(input.page, passage);
-  // the text runs on to the next page when it reaches the foot of this one
-  const last = on.lastIndexOf(true);
-  if (last >= 0 && last >= on.length - 4 && pages.includes(input.page + 1)) mark(input.page + 1, passage);
-  for (const p of new Set(input.bookPages ?? [])) if (pages.includes(p)) mark(p, gujarati);
-  return out;
+    if (lines.length === boxes.length) printed.push({ page: Number(row.page_number), lines, boxes });
+  }
+  return exactMarks(passage, printed);
 }
 
 const RED = rgb(0.85, 0.05, 0.05);
@@ -190,7 +102,7 @@ export async function appendApcEntryPages(out: PDFDocument, input: ApcPagesInput
   const before = out.getPageCount();
   const { pages: added } = await appendRemotePages(out, described.pdfUrl, wanted);
   const kept = wanted.filter((p) => p >= 1).slice(0, added);
-  const marks = await marksFor(input, kept).catch(() => new Map() as PageMarks);
+  const marks = (await passageOnPages(input.granthKey, kept, input.passage).catch(() => null))?.marks ?? (new Map() as PageMarks);
   if (input.onlyIfMarked && ![...marks.values()].some((boxes) => boxes.length)) {
     for (let i = out.getPageCount() - 1; i >= before; i -= 1) out.removePage(i);
     return [];

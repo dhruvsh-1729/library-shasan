@@ -5,7 +5,7 @@ import { MyFilesPicker } from "@/components/MyFilesPicker";
 import { keepUploads } from "@/lib/user-files-browser";
 import { toJpeg } from "@/components/PhotoText";
 import { type ApcEntry, parseApcPages } from "@/lib/anuvaad/apc";
-import { type ApcOutcome, apcNewAnuvaadMarkup, apcReportMarkup, bookMainText, fillMissingNumbers } from "@/lib/anuvaad/apc-report";
+import { type ApcOutcome, apcNewAnuvaadMarkup, apcReportMarkup, fillMissingNumbers } from "@/lib/anuvaad/apc-report";
 import type { LocatedPassage } from "@/lib/anuvaad/locate";
 import type { BookText } from "@/lib/anuvaad/book-text";
 import { bookMarkup, choosePlace } from "@/lib/anuvaad/book-place";
@@ -235,7 +235,7 @@ export function AnuvaadApc({ onBack }: { onBack: () => void }) {
           const res = await fetch("/api/anuvaad/apc-pages", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ granthKey: e.place.granthKey, page: e.place.page, bookPages: e.book?.pages ?? [], passage: e.text, gujarati: e.book ? bookMainText(e.book.markup) : "", label: `APC Kr. ${e.no}` }),
+            body: JSON.stringify({ granthKey: e.place.granthKey, page: e.place.page, bookPages: e.book?.pages ?? [], passage: e.text, label: `APC Kr. ${e.no}` }),
           });
           if (res.ok) {
             pages = (res.headers.get("X-Pdf-Pages") ?? "").split(",").filter(Boolean).map(Number);

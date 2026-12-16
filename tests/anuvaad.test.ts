@@ -166,7 +166,8 @@ test("box passage lookup: words, Gujarati pages and quoted words", async () => {
 // Maharaj Saheb: the anuvaad from our book started 3-4 lines late, came with
 // pages around it, and carried the ભાવાર્થ of Pravinbhai Mota's books.
 import { bookGujaratiText, gathaMarks, gathaRange } from "@/lib/anuvaad/book-text";
-import { granthHints } from "@/lib/anuvaad/locate";
+import { granthHints, skeleton } from "@/lib/anuvaad/locate";
+import { exactMarks } from "@/lib/anuvaad/exact-marks";
 
 test("the Granth column's gatha numbers", () => {
   assert.deepEqual(gathaRange("पंचाशक मूल, 04 - पूजाविधिप्रकरण पंचाश क, गाथा 42 ; पंचाशक अभयदेवसूरि टीका, गाथा 42"), [42, 42]);
@@ -366,4 +367,26 @@ test("a group of gathas closed with થી is one mark (Upadeshpad ॥૮૭૮�
   assert.equal(mark?.from, 878);
   assert.equal(mark?.to, 882);
   assert.equal(mark?.style, "close");
+});
+
+test("ज्ञ matches our English names' gn (Pragnapana is प्रज्ञापना)", () => {
+  assert.equal(skeleton("प्रज्ञापनासूत्र"), skeleton("Pragnapana Sutra"));
+  assert.ok(skeleton("प्रज्ञापनासूत्र").startsWith(skeleton("Pragnapana")));
+});
+
+test("only the box's own words are underlined: not the rest of the line, the gloss or the Gujarati (11.16.1 Sr 36)", () => {
+  const lines = [
+    "श्रद्धामात्रगम्यत्वाद्, दृष्टेष्टाविरुद्धस्य वचनस्य वचनत्वाद्, अन्यथा ततः प्रवृत्त्यसिद्धेः, वचनानां",
+    "बहुत्वात्, मिथो विरुद्धोपपत्तेः, विशेषस्य दुर्ल्लक्षत्वात्, एकप्रवृत्तेरपरबाधितत्वात्, तत्त्यागादितरप्रवृत्तौ",
+    "यदृच्छा, वचनस्याप्रयोजकत्वात्, तदन्तरनिराकरणादिति ।",
+    "દૃષ્ટેષ્ટાવિરુદ્ધસ્ય વચનસ્ય વચનત્વાદ્ અન્યથા તતઃ પ્રવૃત્ત્યસિદ્ધેઃ",
+  ];
+  const boxes = lines.map((_, i) => [0.1, 0.1 * (i + 1), 0.9, 0.1 * (i + 1) + 0.03] as [number, number, number, number]);
+  const { marks, share } = exactMarks("दृष्टेष्टाविरुद्धस्य वचनस्य वचनत्वाद्, अन्यथा ततः प्रवृत्त्यसिद्धेः, वचनानां बहुत्वात्, मिथो विरुद्धोपपत्तेः, विशेषस्य दुर्ल्लक्षत्वात्,", [{ page: 210, lines, boxes }]);
+  assert.equal(share, 1);
+  const got = marks.get(210)!;
+  assert.equal(got.length, 2);
+  // starts after the first word, ends before the last two
+  assert.ok(got[0][0] > 0.2 && Math.abs(got[0][2] - 0.9) < 1e-6);
+  assert.ok(Math.abs(got[1][0] - 0.1) < 1e-6 && got[1][2] < 0.7);
 });

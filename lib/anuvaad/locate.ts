@@ -80,9 +80,14 @@ type Candidate = { id: number; granthKey: string; page: number };
 // from another book. The Granth column ("पंचाशक अभयदेवसूरि टीका, 04 - पूजाविधि,
 // गाथा 42") names the book; a granth of ours with that name is searched first.
 
-/** Consonants only, m and n alike: "पंचाशक" and "Panchashak" both give "pncsk". */
+/**
+ * Consonants only, m and n alike: "पंचाशक" and "Panchashak" both give "pncsk".
+ * ज्ञ is "jn", "gn", "gny" or "dny" in our English names: प्रज्ञापना is our
+ * "Pragnapana", which was taken for a book not in the library (14 Dec 2026).
+ */
 export const skeleton = (text: string) =>
   foldName(text)
+    .replace(/(?:gn|dn(?=y))y?/g, "jn")
     .replace(/[aeiouh\s]/g, "")
     .replace(/m/g, "n")
     .replace(/([a-z])\1+/g, "$1");

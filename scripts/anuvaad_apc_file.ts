@@ -17,7 +17,7 @@ import { ocrPdf } from "@/lib/anuvaad/ocr";
 import { buildAnuvaadPdf } from "@/lib/anuvaad/pdf";
 import { parseAnuvaad } from "@/lib/anuvaad/markup";
 import { appendApcEntryPages } from "@/lib/anuvaad/apc-pages";
-import { fillMissingNumbers, apcReportMarkup, apcNewAnuvaadMarkup, bookMainText, type ApcOutcome } from "@/lib/anuvaad/apc-report";
+import { fillMissingNumbers, apcReportMarkup, apcNewAnuvaadMarkup, type ApcOutcome } from "@/lib/anuvaad/apc-report";
 
 const [input, output] = process.argv.slice(2);
 const PARALLEL = 3;
@@ -111,7 +111,6 @@ async function main() {
           page: place.page,
           bookPages: book?.pages,
           passage: entry.text,
-          gujarati: book ? bookMainText(book.markup) : "",
           label: `APC Kr. ${entry.no}`,
         })
       ).catch((e) => {

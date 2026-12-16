@@ -5,7 +5,7 @@ import { protectApi } from "@/lib/auth-guard";
 import { PERMISSIONS } from "@/lib/auth-permissions";
 import { appendApcEntryPages } from "@/lib/anuvaad/apc-pages";
 
-// POST { granthKey, page, bookPages?, passage, gujarati?, label? } → the APC
+// POST { granthKey, page, bookPages?, passage, label? } → the APC
 // entry's library pages (±2, its text underlined), as one PDF (see
 // lib/anuvaad/apc-pages). Header X-Pdf-Pages: the PDF page numbers given.
 
@@ -23,7 +23,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   const bookPages = Array.isArray(body.bookPages) ? body.bookPages.map(Number).filter((n) => n > 0).slice(0, 12) : [];
   try {
     const out = await PDFDocument.create();
-    const pages = await appendApcEntryPages(out, { granthKey, page, bookPages, passage: text(body.passage, 20_000), gujarati: text(body.gujarati, 40_000), label: text(body.label, 40) });
+    const pages = await appendApcEntryPages(out, { granthKey, page, bookPages, passage: text(body.passage, 20_000), label: text(body.label, 40) });
     if (!pages.length) return res.status(404).json({ error: "This book has no PDF to cut pages from." });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("X-Pdf-Pages", pages.join(","));

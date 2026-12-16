@@ -14,13 +14,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { boxFromTextLayer } from "@/lib/anuvaad/box-text-layer";
 import { parseBoxPages, type BoxRow } from "@/lib/anuvaad/box";
-import { locatePassage, skeleton } from "@/lib/anuvaad/locate";
+import { hintedGranths, isGujaratiPage, locatePassage, NEARBY_PAGES, passageWords, quotedShare, skeleton, type LocatedPassage } from "@/lib/anuvaad/locate";
 import { choosePlace } from "@/lib/anuvaad/book-place";
 import { buildAnuvaadPdf } from "@/lib/anuvaad/pdf";
 import { parseAnuvaad } from "@/lib/anuvaad/markup";
-import { appendApcEntryPages } from "@/lib/anuvaad/apc-pages";
-import { bookMainText } from "@/lib/anuvaad/apc-report";
+import { appendApcEntryPages, passageOnPages } from "@/lib/anuvaad/apc-pages";
 import { describeGranth, getGranthCatalog } from "@/lib/granth-catalog";
+import { getTursoClient } from "@/lib/turso";
 
 const [input, output, ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
@@ -50,7 +50,6 @@ type Found = {
   shastraPath: string;
   place: { granthKey: string; granthName: string; bookNumber: string; page: number } | null;
   bookPages: number[] | null;
-  gujarati: string;
   /** Found only in a book other than the one the box names: its name (no pages are cut from it). */
   otherBook?: string;
 };
@@ -79,6 +78,68 @@ export function sameBook(granthName: string, granth: string) {
     });
 }
 
+/**
+ * The page of the named books (those with a PDF) holding most of the box's
+ * text, every page read: the search takes one page a book and few books of a
+ * series, so a one-line text in stabak 10 was looked for in stabak 1 only.
+ */
+async function readNamedBooks(row: { granth: string; shastraPath: string }): Promise<LocatedPassage[]> {
+  const catalog = await getGranthCatalog();
+  const keys = hintedGranths(catalog, row.granth).filter((k) => describeGranth(catalog, k)?.pdfUrl);
+  const pieces = (text: string) => {
+    const l = lettersOf(text).replace(/[ंँः़्ऽ।॥०-९]/g, "");
+    return new Set(Array.from({ length: Math.max(0, l.length - 4) }, (_, i) => l.slice(i, i + 5)));
+  };
+  const wanted = pieces(row.shastraPath);
+  const best: Array<{ key: string; page: number; hits: number }> = [];
+  const texts = new Map<string, Array<{ page: number; text: string }>>();
+  for (const key of keys) {
+    const { rows } = await getTursoClient().execute({ sql: "SELECT page_number, content FROM ocr_pages WHERE granth_key = ?", args: [key] });
+    texts.set(key, rows.map((r) => ({ page: Number(r.page_number), text: String(r.content ?? "") })).sort((a, b) => a.page - b.page));
+    for (const r of rows) {
+      const page = pieces(String(r.content ?? ""));
+      let hits = 0;
+      for (const x of wanted) if (page.has(x)) hits += 1;
+      best.push({ key, page: Number(r.page_number), hits });
+    }
+  }
+  return best
+    .filter((b) => b.hits >= wanted.size * 0.2)
+    .sort((a, b) => b.hits - a.hits)
+    .slice(0, 4)
+    .map(({ key, page, hits }) => {
+      const d = describeGranth(catalog, key)!;
+      const words = passageWords(row.shastraPath);
+      const pages = texts.get(key)!.filter((p) => Math.abs(p.page - page) <= NEARBY_PAGES).map((p) => {
+        const gujarati = isGujaratiPage(p.text);
+        return { ...p, printedPage: null, gujarati, ...(gujarati ? { quotes: quotedShare(words, p.text) } : {}) };
+      });
+      return { granthKey: key, granthName: d.displayName, pdfUrl: d.pdfUrl!, page, printedPage: null, score: hits / wanted.size, named: true, bookNumber: d.entry.book_number ?? "", pages };
+    });
+}
+
+/**
+ * The places that can be given, the ones holding most of the box's own text
+ * first: books the Granth column names, with a PDF. Maharaj Saheb, 14 Dec 2026:
+ * Sr 32 and 40 have a Sanskrit granth with a PDF (the first place found had
+ * none, or was the Gujarati of another śrutaskandha), Sr 38 is in stabak 10.
+ */
+async function printedHere(places: LocatedPassage[], row: { granth: string; shastraPath: string }) {
+  const catalog = await getGranthCatalog();
+  const rank = async (from: LocatedPassage[]) => {
+    const usable = from.filter((p) => sameBook(p.granthName, row.granth) && describeGranth(catalog, p.granthKey)?.pdfUrl);
+    const shares = await Promise.all(
+      usable.map((p) => retry(() => passageOnPages(p.granthKey, [-1, 0, 1].map((d) => p.page + d).filter((n) => n > 0), row.shastraPath)).then((r) => r.share, () => 0))
+    );
+    return usable.map((place, i) => ({ place, share: shares[i] })).filter((x) => x.share > 0).sort((a, b) => b.share - a.share);
+  };
+  let ranked = await rank(places);
+  if ((ranked[0]?.share ?? 0) < 0.5) ranked = [...ranked, ...(await rank(await retry(() => readNamedBooks(row)).catch(() => [])))].sort((a, b) => b.share - a.share);
+  if (!ranked.length) return places;
+  // an edition as complete as the best one may still be the one with the Gujarati
+  return ranked.filter((x) => x.share >= ranked[0].share - 0.1).map((x) => x.place);
+}
+
 async function findRow(boxRow: BoxRow, all: BoxRow[]): Promise<Found> {
   const row = { ...boxRow, granth: granthOf(boxRow) };
   // a one-line passage is looked up through the longer passage that holds it
@@ -86,9 +147,9 @@ async function findRow(boxRow: BoxRow, all: BoxRow[]): Promise<Found> {
   const holder = own.length >= 15 && own.length < 120 ? all.find((r) => r.shastraPath !== row.shastraPath && r.shastraPath.length > row.shastraPath.length && lettersOf(r.shastraPath).includes(own)) : undefined;
   const by = holder ? { passage: holder.shastraPath, granth: granthOf(holder) } : { passage: row.shastraPath, granth: row.granth };
   const base = { sr: row.sr, granth: row.granth, shastraPath: row.shastraPath };
-  if ((by.passage.match(/[ऀ-ॿ]/g)?.length ?? 0) < 20) return { ...base, place: null, bookPages: null, gujarati: "" };
-  const places = await retry(() => locatePassage(by.passage, 3, by.granth)).catch(() => []);
-  if (!places.length) return { ...base, place: null, bookPages: null, gujarati: "" };
+  if ((by.passage.match(/[ऀ-ॿ]/g)?.length ?? 0) < 20) return { ...base, place: null, bookPages: null };
+  const places = await printedHere(await retry(() => locatePassage(by.passage, 8, by.granth)).catch(() => []), row);
+  if (!places.length) return { ...base, place: null, bookPages: null };
   let found = choosePlace(places, row);
   if (!found.book && holder) found = choosePlace(places, { granth: by.granth, shastraPath: by.passage });
   const p = found.place!;
@@ -96,7 +157,6 @@ async function findRow(boxRow: BoxRow, all: BoxRow[]): Promise<Found> {
     ...base,
     place: { granthKey: p.granthKey, granthName: p.granthName, bookNumber: p.bookNumber ?? "", page: p.page },
     bookPages: found.book?.pages ?? null,
-    gujarati: found.book ? bookMainText(found.book.markup) : "",
   };
 }
 
@@ -150,7 +210,6 @@ async function main() {
           page: f.place!.page,
           bookPages: f.bookPages ?? undefined,
           passage: f.shastraPath,
-          gujarati: f.gujarati,
           label: `Sr. ${f.sr}`,
           around,
           onlyIfMarked: true,
