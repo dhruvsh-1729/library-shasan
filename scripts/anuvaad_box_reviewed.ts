@@ -146,7 +146,7 @@ async function main() {
       sections.push({ caption, blocks: parseAnuvaad(`(અનુવાદ થઈ શક્યો નથી)\n| ${squash(row.shastraPath)}`) });
       report.push(`Sr ${row.sr}\tNOTHING`);
     }
-    if (v && v.new_ok === false) report.push(`  Sr ${row.sr}\tnew anuvaad ${v.new_fixed?.trim() ? "corrected" : "FLAGGED, not corrected"}: ${v.note ?? ""}`);
+    if (v && v.new_ok === false && !again[key]) report.push(`  Sr ${row.sr}\tnew anuvaad ${v.new_fixed?.trim() ? "corrected" : "FLAGGED, not corrected"}: ${v.note ?? ""}`);
   }
 
   const anuvaad = await PDFDocument.load(await buildAnuvaadPdf(sections, { ofTotal: true, continuous: true }));
