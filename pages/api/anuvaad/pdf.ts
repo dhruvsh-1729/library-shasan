@@ -82,7 +82,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   // "Any PDF pages" puts each original page before its anuvaad: it asks for
   // no page numbers and is told where each section starts.
   const starts: number[] = [];
-  const bytes = await buildAnuvaadPdf(sections, { numbers: (req.body ?? {}).numbers !== false, starts });
+  const bytes = await buildAnuvaadPdf(sections, { numbers: (req.body ?? {}).numbers !== false, ofTotal: true, starts });
   res.setHeader("X-Section-Starts", starts.join(","));
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="anuvaad.pdf"`);

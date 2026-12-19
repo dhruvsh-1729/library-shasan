@@ -533,7 +533,8 @@ function contextLines(input: PageInput) {
 
 /** One call: the anuvaad of `text` (a page, or one part of it), or null when it came back short or not Gujarati. */
 async function metaPart(user: string, text: string, saved: string, extra = ""): Promise<AnuvaadBlock[] | null> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  // a 429 (busy) is waited out and asked again, so a busy minute does not hand the row to the fallback
+  for (let attempt = 0, busy = 0; attempt < 2; attempt += 1) {
     try {
       const content = await metaChat({ system: PAGE_RULES + CONTINUITY + extra + saved, user, maxTokens: 8000 });
       const markup = stopRepeats(content.replace(/<think>[\s\S]*?<\/think>/g, "").trim(), true);
@@ -550,6 +551,12 @@ async function metaPart(user: string, text: string, saved: string, extra = ""): 
       if (blocks.length && looksGujarati(out) && whole) return blocks;
     } catch (error) {
       if (error instanceof MetaError && error.status >= 400 && error.status < 500 && error.status !== 429) break;
+      if (error instanceof MetaError && error.status === 429 && busy < 6) {
+        busy += 1;
+        attempt -= 1;
+        await new Promise((r) => setTimeout(r, 5000 * busy + Math.random() * 3000));
+        continue;
+      }
       console.warn(`page anuvaad (${META_MODEL}) failed:`, error instanceof Error ? error.message : error);
     }
   }

@@ -14,9 +14,10 @@ export type AnuvaadPdfSection = {
   caption?: string;
   blocks: AnuvaadBlock[];
   /**
-   * A second anuvaad of the same passage, set beside the first in two columns
-   * (22 Nov 2026: "one option showing the book's translation and AI side by
-   * side"); `labels` head the two columns.
+   * A second anuvaad of the same passage (the new one), set under the first
+   * across the full page after a horizontal rule. Maharaj Saheb, 19 Dec 2026:
+   * two columns waste many pages, so first the granth's anuvaad, then a line,
+   * then the AI anuvaad. `labels` head the two parts.
    */
   aside?: AnuvaadBlock[];
   labels?: [string, string];
@@ -24,7 +25,7 @@ export type AnuvaadPdfSection = {
 
 const BLACK = rgb(0, 0, 0);
 
-const CAPTION_SIZE = 10;
+const CAPTION_SIZE = 12;
 const TITLE_SIZE = 15;
 const VISHAY_SIZE = 14;
 const SECTION_SIZE = 14;
@@ -76,6 +77,8 @@ export type AnuvaadPageOptions = {
   numbers?: boolean;
   /** Filled with the index, in `doc`, of the first page of each section. */
   starts?: number[];
+  /** Page numbers as "n / total" (Maharaj Saheb, 9 Dec 2026) instead of a Gujarati numeral. */
+  ofTotal?: boolean;
 };
 
 export function drawAnuvaadPages(
@@ -91,18 +94,18 @@ export function drawAnuvaadPages(
   const top = pageHeight - MARGIN - 6;
   const bottom = MARGIN + 26;
   let number = firstNumber;
-  // the pages of the section being drawn, in order: two columns each flow down them on their own
+  // the pages of the section being drawn, in order
   let pages: PDFPage[] = [];
+  const added: PDFPage[] = [];
+  // the row's "Sr. N" heads every page of its section (Maharaj Saheb, 9 Dec 2026)
+  let caption = "";
+  const pageTop = () => (caption ? top - CAPTION_SIZE * 2.2 : top);
 
-  const footer = (p: PDFPage) => {
-    const runs = text.layout(gujaratiDigits(number), "regular");
-    text.draw(p, runs, (pageWidth - text.width(runs, FOOTER_SIZE)) / 2, MARGIN - 4, FOOTER_SIZE);
-    number += 1;
-  };
   const pageAt = (index: number) => {
     while (pages.length <= index) {
       const p = doc.addPage(A4);
-      if (options.numbers !== false) footer(p);
+      if (caption && pages.length > 0) text.draw(p, text.layout(caption, "bold"), SIDE, top - ascentOf(CAPTION_SIZE), CAPTION_SIZE);
+      added.push(p);
       pages.push(p);
     }
     return pages[index];
@@ -114,7 +117,7 @@ export function drawAnuvaadPages(
     const room = (height: number) => {
       if (y - height < bottom) {
         pageIndex += 1;
-        y = top;
+        y = pageTop();
       }
       return pageAt(pageIndex);
     };
@@ -202,8 +205,9 @@ export function drawAnuvaadPages(
     pageAt(0);
     options.starts?.push(doc.getPageCount() - 1);
     let y = top;
+    caption = section.caption ?? "";
     if (section.caption) {
-      const runs = text.layout(section.caption, "regular");
+      const runs = text.layout(section.caption, "bold");
       text.draw(pages[0], runs, SIDE, y - ascentOf(CAPTION_SIZE), CAPTION_SIZE);
       y -= CAPTION_SIZE * 2.2;
     }
@@ -211,27 +215,22 @@ export function drawAnuvaadPages(
       flow(section.blocks, SIDE, pageWidth - SIDE, { index: 0, y });
       continue;
     }
-    // two columns side by side, each headed by its label, a thin rule between them
-    const left = MARGIN;
-    const right = pageWidth - MARGIN;
-    const gap = 16;
-    const width = (right - left - gap) / 2;
-    const columns: Array<[AnuvaadBlock[], number]> = [
-      [section.blocks, left],
-      [section.aside, left + width + gap],
-    ];
-    const ends = columns.map(([blocks, x], c) => {
-      const label = section.labels?.[c];
-      const heading: AnuvaadBlock[] = label ? [{ kind: "section", text: label }] : [];
-      return flow([...heading, ...blocks], x, x + width, { index: 0, y }, 0.92);
-    });
-    const lastPage = Math.max(...ends.map((e) => e.index));
-    for (let i = 0; i <= lastPage; i += 1) {
-      const p = pageAt(i);
-      const from = i === 0 ? y : top;
-      const to = i === lastPage ? Math.min(...ends.filter((e) => e.index === i).map((e) => e.y), from) : bottom;
-      const mid = left + width + gap / 2;
-      p.drawLine({ start: { x: mid, y: from }, end: { x: mid, y: Math.max(bottom, to) }, thickness: 0.4, color: rgb(0.6, 0.6, 0.6) });
+    const heading = (label?: string): AnuvaadBlock[] => (label ? [{ kind: "section", text: label }] : []);
+    const first = flow([...heading(section.labels?.[0]), ...section.blocks], SIDE, pageWidth - SIDE, { index: 0, y });
+    // the rule, with room for at least two lines of the new anuvaad under it
+    let at = first;
+    if (at.y - BODY_SIZE * LEADING * 3 < bottom) at = { index: at.index + 1, y: pageTop() };
+    const ruleY = at.y - BODY_SIZE * 0.4;
+    pageAt(at.index).drawLine({ start: { x: SIDE, y: ruleY }, end: { x: pageWidth - SIDE, y: ruleY }, thickness: 0.9, color: BLACK });
+    flow([...heading(section.labels?.[1]), ...section.aside], SIDE, pageWidth - SIDE, { index: at.index, y: ruleY - BODY_SIZE * 0.9 });
+  }
+  if (options.numbers !== false) {
+    const total = firstNumber + added.length - 1;
+    for (const p of added) {
+      const label = options.ofTotal ? `${number} / ${total}` : gujaratiDigits(number);
+      const runs = text.layout(label, "regular");
+      text.draw(p, runs, (pageWidth - text.width(runs, FOOTER_SIZE)) / 2, MARGIN - 4, FOOTER_SIZE);
+      number += 1;
     }
   }
   return number;

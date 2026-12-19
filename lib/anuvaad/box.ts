@@ -204,8 +204,8 @@ function looseText(markdown: string) {
     .join("\n");
 }
 
-/** "10.8.1 - हेतुअहिंसा", "1.1 अचौर्य": a vishay's number and name, alone in a row. */
-const VISHAY_BAND = /^\d{1,3}(?:\.\d{1,3})+\s*[-–—:]?\s*[ऀ-ॿ][ऀ-ॿ\s()-]{0,60}$/;
+/** "10.8.1 - हेतुअहिंसा", "1.1 अचौर्य", "11.24.2 - पाटलीपुत्रीवाचना (अध्यक्ष - भद्रबाहुस्वामी म. सा.)": a vishay's number and name, alone in a row. */
+const VISHAY_BAND = /^\d{1,3}(?:\.\d{1,3})+\s*[-–—:]?\s*[ऀ-ॿ][ऀ-ॿ\s().-]{0,100}$/;
 
 export function parseBoxPages(pages: BoxPage[]): ParsedBox {
   const rows: BoxRow[] = [];
