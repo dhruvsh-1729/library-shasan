@@ -79,6 +79,12 @@ export type AnuvaadPageOptions = {
   starts?: number[];
   /** Page numbers as "n / total" (Maharaj Saheb, 9 Dec 2026) instead of a Gujarati numeral. */
   ofTotal?: boolean;
+  /**
+   * Rows run on down the page instead of each starting a new page (Maharaj
+   * Saheb, 19 Dec 2026: pages are wasted in print). A row starts on the page
+   * the last one ended on when a few lines are left there.
+   */
+  continuous?: boolean;
 };
 
 export function drawAnuvaadPages(
@@ -200,11 +206,16 @@ export function drawAnuvaadPages(
     return { index: pageIndex, y };
   };
 
+  // where the last row ended, for continuous rows
+  let end: { page: PDFPage; y: number } | null = null;
   for (const section of sections) {
-    pages = [];
+    const gap = BODY_SIZE * 2.4;
+    const runOn = options.continuous && end && end.y - gap - BODY_SIZE * LEADING * 5 > bottom;
+    pages = runOn ? [end!.page] : [];
     pageAt(0);
     options.starts?.push(doc.getPageCount() - 1);
-    let y = top;
+    let y = runOn ? end!.y - gap : top;
+    if (runOn) pages[0].drawLine({ start: { x: SIDE, y: y + gap / 2 }, end: { x: pageWidth - SIDE, y: y + gap / 2 }, thickness: 2, color: BLACK });
     caption = section.caption ?? "";
     if (section.caption) {
       const runs = text.layout(section.caption, "bold");
@@ -212,7 +223,8 @@ export function drawAnuvaadPages(
       y -= CAPTION_SIZE * 2.2;
     }
     if (!section.aside?.length) {
-      flow(section.blocks, SIDE, pageWidth - SIDE, { index: 0, y });
+      const done = flow(section.blocks, SIDE, pageWidth - SIDE, { index: 0, y });
+      end = { page: pageAt(done.index), y: done.y };
       continue;
     }
     const heading = (label?: string): AnuvaadBlock[] => (label ? [{ kind: "section", text: label }] : []);
@@ -222,7 +234,8 @@ export function drawAnuvaadPages(
     if (at.y - BODY_SIZE * LEADING * 3 < bottom) at = { index: at.index + 1, y: pageTop() };
     const ruleY = at.y - BODY_SIZE * 0.4;
     pageAt(at.index).drawLine({ start: { x: SIDE, y: ruleY }, end: { x: pageWidth - SIDE, y: ruleY }, thickness: 0.9, color: BLACK });
-    flow([...heading(section.labels?.[1]), ...section.aside], SIDE, pageWidth - SIDE, { index: at.index, y: ruleY - BODY_SIZE * 0.9 });
+    const done = flow([...heading(section.labels?.[1]), ...section.aside], SIDE, pageWidth - SIDE, { index: at.index, y: ruleY - BODY_SIZE * 0.9 });
+    end = { page: pageAt(done.index), y: done.y };
   }
   if (options.numbers !== false) {
     const total = firstNumber + added.length - 1;

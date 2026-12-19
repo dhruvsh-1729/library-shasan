@@ -149,7 +149,7 @@ async function main() {
     if (v && v.new_ok === false) report.push(`  Sr ${row.sr}\tnew anuvaad ${v.new_fixed?.trim() ? "corrected" : "FLAGGED, not corrected"}: ${v.note ?? ""}`);
   }
 
-  const anuvaad = await PDFDocument.load(await buildAnuvaadPdf(sections, { ofTotal: true }));
+  const anuvaad = await PDFDocument.load(await buildAnuvaadPdf(sections, { ofTotal: true, continuous: true }));
   const out = await PDFDocument.create();
   out.setTitle("ગુજરાતી અનુવાદ");
   const src = await PDFDocument.load(readFileSync(made), { ignoreEncryption: true });

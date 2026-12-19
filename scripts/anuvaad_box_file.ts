@@ -105,7 +105,7 @@ async function main() {
     })
   );
 
-  const anuvaad = await buildAnuvaadPdf(sections.filter((s): s is AnuvaadPdfSection => !!s && s.blocks.length > 0), { ofTotal: true });
+  const anuvaad = await buildAnuvaadPdf(sections.filter((s): s is AnuvaadPdfSection => !!s && s.blocks.length > 0), { ofTotal: true, continuous: true });
   const out = await PDFDocument.create();
   out.setTitle("ગુજરાતી અનુવાદ");
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
